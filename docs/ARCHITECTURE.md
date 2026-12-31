@@ -15,11 +15,11 @@
 > - **视觉方案**：`GlassThemeData.ios26()`（原 v1.0 计划的 `classic` 已替换）；颜色系统保持克制：`AppBackground` 为中性浅灰纵向渐变（无彩色光斑、渐变或发光）；`AppPalette` 仅保留一个品牌强调色（`brand` 作填充/图标、`brandDeep` 作文本与实心按钮）、中性墨色/表面色与可访问的深色语义色（`success #1E7B34`、`warning #A05A00`、`danger #D70015`、`info #0060DF`）；场景主题色只用于场景图标底与卡片小图标。`MaterialApp.router` 的 builder 保留透明 `Material` 承接文字样式，并显式声明 `zh_CN` 本地化。
 > - **优先使用库现成组件（共享层薄封装，页面 API 基本不变）**：`SectionCard` → `GlassContainer(LiquidRoundedSuperellipse)`；`PrimaryButton` / `SecondaryButton` → `GlassButton.custom`；`LinkButton` → 透明 `GlassButton.custom`；`AppTextField` → `GlassTextField` / `GlassTextArea`；`SegmentedTabs` → `GlassSegmentedControl`；`ChoicePill` → `GlassToggle.button`；`LoadingView` → `GlassProgressIndicator.circular`；`AudioPlayerBar` 使用 `GlassButton` + `GlassProgressIndicator.linear`；底部 Tab 为 `GlassTabBar.bottom`。
 > - **例外**：`TagPill`（只读小标签）为浅底描边胶囊 `Container`，因为库的 `GlassChip` 在 1.35 已弃用，且在窄 `Wrap` 中会把文字截成省略号；`GlassWell` 为更轻的浅色内嵌提示块。
-> - **视觉规范（样式改版约定）**：玻璃只用于标题栏、底部导航、主操作按钮、分段控件、输入框等功能层，内容卡片/内嵌提示块（`SectionCard` 默认半径 24、`GlassWell` 中性白 0.55）保持中性；每屏着色主操作只保留一两个；`PrimaryButton` 默认 `brandDeep` 且无发光，`ChoicePill` / `SegmentedTabs` / `Slider` 的发光半径统一为 0；`TagPill` 默认中性墨色（底 8% / 描边 16%）；`CardHeader` 图标默认中性（ink 6% 底、36 尺寸、图标 18），仅显式传 `iconColor` 才着色；报告页维度数字与维度条统一用墨色与品牌蓝，语义色只留给分数、问题诊断与失败状态；字重用 `AppText`（display 32/w700、navTitle 17/w600、h2 20/w600、h3 16/w600、body 15/w400、caption 13/w400），禁用 w800 及以上；间距按 4px 节奏（卡片之间 16）；主按钮高 52（小号 44），所有可点控件触控高度 ≥ 44pt。
+> - **视觉规范（样式改版约定）**：玻璃只用于标题栏、底部导航、主操作按钮、分段控件、输入框等功能层，内容卡片/内嵌提示块（`SectionCard` 默认半径 24、`GlassWell` 中性白 0.55）保持中性；每屏着色主操作只保留一两个；`PrimaryButton` 默认 `brandDeep` 且无发光，`ChoicePill` / `SegmentedTabs` / `Slider` 的发光半径统一为 0；`TagPill` 默认中性墨色（底 8% / 描边 16%）；`CardHeader` 图标默认中性（ink 6% 底、36 尺寸、图标 18），仅显式传 `iconColor` 才着色；报告页维度数字与维度条统一用墨色与品牌蓝，语义色只留给分数、问题诊断与失败状态；字重用 `AppText`（display 32/w700、pageTitle 30/w700 + pageSubtitle 14/w400、navTitle 17/w600、h2 20/w600、h3 16/w600、body 15/w400、caption 13/w400），禁用 w800 及以上；间距按 4px 节奏（卡片之间 16）；主按钮高 52（小号 44），所有可点控件触控高度 ≥ 44pt。
 - **页面宽度**：`PageScroll.maxWidth` 首页 1040、场景编辑 760–960、复盘记录与设置 840、报告 800（空态 640）、复盘页 760、实时语音 780，窄屏自动收缩。
-- **顶栏滚动遮罩**：全部 7 个页面的 `GlassAppBar` 显式设置 `surfaceStyle: GlassAppBarSurfaceStyle.fullBlur`——`ios26` 主题下 `.automatic` 解析为 `.transparent`，正文滚动时会与居中标题重叠。
+- **顶栏与返回**：三个底部 Tab 页（场景 / 复盘 / 我的）统一使用 `LargeTitleScaffold`（`lib/core/ui/page_header.dart`）——`GlassScaffold` + `SingleChildScrollView`，静止时导航栏透明并只保留右侧操作，页面大标题（`AppText.pageTitle`）与一句副标题直接排在内容顶部；页面上滑超过 48 逻辑像素后导航栏中央渐显紧凑标题（`AnimatedOpacity`）。全屏子页统一用 `GlassAppBar` + `AppBackButton`（`lib/core/ui/app_back_button.dart`：有上一页则 `pop`，直接打开时 `go` 到兜底路由）并居中显示标题。所有 `GlassAppBar` 显式设置 `surfaceStyle: GlassAppBarSurfaceStyle.fullBlur`——`ios26` 主题下 `.automatic` 解析为 `.transparent`，正文滚动时会与居中标题重叠。
 > - **网络重试与分析取消**：`isRetryableAiError`（`features/analysis/data/remote_analyzers.dart`）只对连接类错误（connectionError / connectionTimeout）与 HTTP 5xx / 429 重试一次，发送 / 接收超时与用户取消不再重试，避免 180 秒超时后再白等一轮；`OpenAiCompatibleAnalyzer` / `GeminiAnalyzer` / `buildAnalyzer` / `PracticeService.analyzeSession` 支持可选 `CancelToken`，练习页与报告页重析在请求进行中显示「取消分析」，取消后会话记为失败并写入「已取消分析，音频与本次记录已保留，可稍后重试。」，音频与记录保留，可直接重试（数据库结构不变，`schemaVersion` 仍为 3）。追问对话同样支持取消等待：`FollowUpChatClient` / `FollowUpService.send` / `retry` 接受可选 `CancelToken`，等待时思考气泡右侧提供「取消等待」、底部发送按钮临时变为停止键；取消后仅保留已落库的用户追问、不写入 AI 回复，并提示可点「重试上一条」补上回复。
-> - **页面骨架**：`GlassScaffold(extendBody: true)` + `PageScroll`；`PageScroll` 默认 `appBarInset: true`，顶部留出 `MediaQuery.padding.top + 44 + 12 + top`，避免首屏内容被 `GlassAppBar` 遮挡（若某页自定义 `toolbarHeight` 需同步）。
+> - **页面骨架**：全屏子页使用 `GlassScaffold(extendBody: true)` + `PageScroll`；`PageScroll` 默认 `appBarInset: true`，顶部留出 `MediaQuery.padding.top + 44 + 12 + top`，避免首屏内容被 `GlassAppBar` 遮挡（若某页自定义 `toolbarHeight` 需同步）。底部 Tab 页使用 `LargeTitleScaffold`，头部留白为 `MediaQuery.padding.top + 44 + 10 + top`。
 > - **分析列表存储**：`encodeAnalysisList` 将纯字符串直接写入 JSON 数组；`decodeStringList` 兼容旧数据 / 模型偶发的 `{"text": ...}` 对象条目（依次取 `text/content/value/title`）。
 > - **实现落地与 v1.0 草案的差异**（源码为准）：领域模型为手写不可变类（未用 freezed / json_serializable），仅 Drift 使用 `build_runner`；历史记录页位于 `lib/features/practice/presentation/history_page.dart`（没有独立的 `lib/features/history/`）；场景编辑页前后端参数与组件以实际页面为准；验证记录见 `README.md`。
 
@@ -86,7 +86,7 @@ flowchart TD
 | 模块路径 | 职责说明 |
 | :--- | :--- |
 | `lib/app/` | 应用入口、启动初始化（`LiquidGlassWidgets.initialize`、数据库预热、种子场景写入）、路由配置（`go_router`）、主题与玻璃质感全局配置 |
-| `lib/core/ui/` | 基于 `liquid_glass_widgets` 的薄封装（`SectionCard`/`GlassWell`、按钮、输入框、分段控件、`ChoicePill`/`TagPill`、播放条、底部导航、`PageScroll`、中性渐变背景层、弹窗 / Toast / 空错加载态） |
+| `lib/core/ui/` | 基于 `liquid_glass_widgets` 的薄封装（`SectionCard`/`GlassWell`、按钮、输入框、分段控件、`ChoicePill`/`TagPill`、播放条、底部导航、`PageScroll`、`LargeTitleScaffold`（Tab 页大标题骨架）、`AppBackButton`（统一返回键）、中性渐变背景层、弹窗 / Toast / 空错加载态） |
 | `lib/core/platform/` | 原生平台适配：录音（`recorder_platform_io.dart`：AAC-LC m4a 临时文件）、音频文件存储（`audio_storage_io.dart`：应用私有文档目录） |
 | `lib/core/network/` | `Dio` 客户端、统一异常映射、可配置的 Base URL（支持自建代理网关与后期隐藏 Key） |
 | `lib/core/database/` | `Drift` 数据库定义、表结构、DAO、原生连接（`driftDatabase`）与 Schema 迁移管理 |
@@ -96,6 +96,8 @@ flowchart TD
 | `lib/features/analysis/` | AI 分析：分析进度状态机、结构化建议展示（总评、维度得分、逐字稿、问题标注、改写示范、行动清单）、调整 Prompt 并重析、多版本分析对比 |
 | `lib/features/history/` | 历史记录：按场景筛选、搜索、查看过往分析、回放原录音、删除记录与联动清理音频 |
 | `lib/features/settings/` | AI 通道配置（多模态直连 / 两段式、供应商、API Base URL / Key / 模型、内置或远程 ASR）、场景与 Prompt 包导入/导出（JSON）、本地数据清理；密钥只写系统安全存储 |
+| `lib/features/auth/` | **仅页面展示**：登录页（账号 / 密码 / 忘记密码 / 协议勾选 / 去注册）、注册页（手机号 / 验证码 / 设置密码 / 协议勾选 / 去登录）；未接入账号体系、网络请求或本地数据，提交与验证码按钮只做本地提示 |
+| `lib/features/profile/` | **仅页面展示**：我的页（未登录头像占位、游客模式标签、登录 / 注册入口、常用功能列表：复盘记录 / 设置 / 帮助与反馈 / 关于、版本与本地存储提示）；设置页由此进入 |
 | `lib/features/realtime_voice/` | **预留骨架**：面向后续“实时语音预训练”的会话引擎接口、流式音频通道与状态模型；占位页支持场景选择与实时系统 Prompt 预览 |
 
 ---
@@ -104,17 +106,19 @@ flowchart TD
 
 ### 2.1 路由与页面结构
 
-测试阶段采用 **3 个主 Tab + 4 个业务子页**：
+采用 **3 个主 Tab（场景 / 复盘 / 我的）+ 若干全屏子页**：
 
 | 页面 | 路由建议 | 核心功能 | 主要 Liquid Glass 组件 |
 | :--- | :--- | :--- | :--- |
-| **场景选择（入口首页）** | `/scenarios` | 展示预置与自定义沟通场景网格（考研复试、公务员面试、求职面试、教资试讲/答辩、销售沟通及自建场景），右上角提供 **“新建场景”**；卡片菜单支持编辑场景与 Prompt、复制为新场景、软归档 | `GlassScaffold`、`GlassAppBar`、`GlassCard`、`GlassMenu`、`GlassTabBar.bottom` |
+| **场景选择（入口首页）** | `/scenarios` | 展示预置与自定义沟通场景网格（考研复试、公务员面试、求职面试、教资试讲/答辩、销售沟通及自建场景），右上角提供 **“新建场景”**；卡片菜单支持编辑场景与 Prompt、复制为新场景、软归档 | `LargeTitleScaffold`、`GlassCard`、`GlassMenu`、`GlassTabBar.bottom` |
 | **场景与 Prompt 编辑页** | `/scenarios/new` / `/scenarios/:id/edit` | 配置基础信息（名称、简介、图标/色系）、动态增删考核维度与权重、高频引导题目管理、独立 Prompt 编辑器 + 变量占位符快捷插入条、实时预览最终拼接 Prompt、恢复官方默认、历史版本回滚 | `GlassTextField`、`GlassSlider`、`GlassSegmentedControl`、`GlassSheet`、`GlassButton` |
 | **练习工作台** | `/scenarios/:id/practice` | 顶部展示当前场景与可选练习题目；中部提供 **实时录音 / 上传音频** 双模式切换；可填写一句本次补充备注（注入 `{{custom_note}}`）；采集后可试听、重录/重选，一键发起 AI 分析 | `GlassSegmentedControl`、`GlassButton`、`GlassSheet`、`GlassTextField` |
 | **分析结果页** | `/sessions/:sessionId` | 展示总评与分项得分、转写稿（问题句高亮）、结构化整改建议、示范改写对比、原音频迷你播放器；支持 **“调整 Prompt 并重析”** 及 **同一录音的多版本分析切换对比** | `GlassCard`、`GlassSegmentedControl`、`GlassDialog`、`GlassSheet`、`GlassButton` |
 | **追问对话页** | `/sessions/:sessionId/chat?resultId=&ask=` | 报告页「继续和 AI 聊」进入；按分析结果版本加载并实时保存多轮追问（用户 / AI 气泡、复制、建议追问、错误重试），`ask` 非空时进入后自动发送首条追问；对话绑定当前查看的分析版本，返回报告后再进入消息仍在 | `GlassScaffold`、`GlassAppBar`、`GlassWell`、`GlassTextArea`、`ChoicePill`、`GlassIconButton` |
 | **历史记录** | `/history` | 按场景筛选历史练习，展示日期、时长、总分、模式标识（录音/上传）、最新分析版本号；支持跳转结果页、回放、删除 | `GlassTabBar.searchable`（或 `GlassCard` + 筛选条）、`GlassDialog` |
-| **设置与调试** | `/settings` | 切换 AI 通道（多模态直连 / 两段式）、配置 API 地址、Key 与模型、**场景与 Prompt 包 JSON 导入/导出**、清理音频缓存或清空全部 SQLite 数据 | `GlassSwitch`、`GlassTextField`、`GlassSegmentedControl`、`GlassDialog` |
+| **我的** | `/profile` | 底部 Tab 3：未登录头像占位、游客模式标签、登录 / 注册入口、常用功能列表（复盘记录、设置、帮助与反馈、关于）、版本与本地存储提示；仅页面展示，无账号数据 | `LargeTitleScaffold`、`SectionCard`、`GlassWell`、`PrimaryButton`、`SecondaryButton`、`GlassTabBar.bottom` |
+| **登录 / 注册** | `/login`、`/register` | 登录页（账号 / 密码 / 显示隐藏密码 / 忘记密码 / 协议勾选 / 去注册）、注册页（手机号 / 验证码 / 获取验证码 / 设置密码 / 协议勾选 / 去登录）；仅页面展示，不发起请求、不保存任何数据 | `GlassScaffold`、`GlassAppBar`、`GlassTextField`、`GlassWell`、`PrimaryButton`、`SecondaryButton` |
+| **设置与调试** | `/settings` | 全屏子页（由「我的 → 设置」或复盘页「调整通道」进入，带返回键）；切换 AI 通道（多模态直连 / 两段式）、配置 API 地址、Key 与模型、**场景与 Prompt 包 JSON 导入/导出**、清理音频缓存或清空全部 SQLite 数据 | `GlassSwitch`、`GlassTextField`、`GlassSegmentedControl`、`GlassDialog` |
 
 ### 2.2 响应式视口策略（宽屏与窄屏）
 
