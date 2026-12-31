@@ -96,7 +96,7 @@ lib/
     analysis/             AI 分析接口、Mock 分析器、OpenAI 兼容 / Gemini 远程分析器、JSON 解析与校验
     realtime_voice/       实时语音预训练占位页与预留骨架
     settings/             设置页、AI 配置模型与校验、维护服务（清理音频 / 清空数据）
-assets/asr/voxnexus/      内置模型目录（offline/、offline-int8/、int8/；本地已放入 offline-int8/ 权重，权重文件被 .gitignore 忽略、不入版本库）
+assets/asr/voxnexus/      内置模型目录（offline/、offline-int8/、int8/；已随仓库提交 offline-int8/ 权重，offline/ 与 int8/ 未入库）
 tool/asr_server.py        可选的本机 ASR 侧车（OpenAI 兼容 /v1/audio/transcriptions，运行 VoxNexus-ASR-zh-28M-v1，供「远程 ASR 接口」使用）
 test/                     单元测试
 docs/ARCHITECTURE.md      架构与需求文档
@@ -130,7 +130,7 @@ docs/ARCHITECTURE.md      架构与需求文档
 
 两段式通道的第一段（ASR）默认由 **App 内置**的端侧模型 [VoxNexus-ASR-zh-28M-v1](https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1)（28M 参数 Zipformer2，中文含中英混说，流式 12.76% / 离线 11.35% CER）完成：通过 `sherpa_onnx` 2.0.4 在 Android / iOS 设备内直接运行，不需要 Python 侧车、ASR 地址或 Key。音频只在当前设备内转写，只有转写稿与声学摘要会发给第二段文本模型。
 
-模型权重受 VoxNexus ASR Community License 1.0 约束：评测、研究与商用均可免费使用；商用前需在 [社区许可注册页](https://voxnexus.ai/community-license/register) 免费注册，商用产品需展示 “Powered by VoxNexus”。权重文件被 `.gitignore` 忽略、**不进入版本库**，但放在 `assets/asr/voxnexus/` 下时会随本地构建一起打包。
+模型权重受 VoxNexus ASR Community License 1.0 约束：评测、研究与商用均可免费使用；商用前需在 [社区许可注册页](https://voxnexus.ai/community-license/register) 免费注册，商用产品需展示 “Powered by VoxNexus”。仓库已提交 `offline-int8/` 权重（约 32 MB，首次克隆会一并拉取），放在 `assets/asr/voxnexus/` 下的权重会随构建一起打包；`offline/` 与 `int8/` 权重未入库，需要时按下方步骤自行下载。
 
 **当前已放入的权重（`offline-int8/`）**
 

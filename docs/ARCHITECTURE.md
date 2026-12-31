@@ -238,7 +238,7 @@ flowchart LR
   - 通过 `sherpa_onnx` 2.0.4 在 Android / iOS App 进程内运行 VoxNexus-ASR-zh-28M-v1 的官方 ONNX 导出，不需要侧车或 ASR 地址 / Key；音频只在当前设备内转写，只有转写稿与声学摘要会发给第二段文本模型。
   - 模型资产放在 `assets/asr/voxnexus/` 下，按以下顺序探测：`offline/`（FP32 整段离线导出，约 100 MB，精度最好）→ `offline-int8/`（动态 INT8 整段离线导出，约 32 MB）→ `int8/`（流式导出，整段送入后补 0.66 s 静音再取结果）。每个目录都要求 `encoder.onnx`、`decoder.onnx`、`joiner.onnx`、`tokens.txt` 四个文件齐全；`offline/` 与 `offline-int8/` 走 `OfflineRecognizer`，`int8/` 走 `OnlineRecognizer`。`resolveLocalModelProbe` 根据 `AssetManifest` 的资源路径集合选择模型，三者都不完整时给出未找到模型的原因与放置说明。
   - 当前已放入的权重：`assets/asr/voxnexus/offline-int8/`（四个模型文件 + `LICENSE`、`NOTICE`、`SOURCE.txt`），来自魔搭社区公开镜像 `hedonist/VoxNexus-ASR-zh-28M-v1`（镜像说明为官方 revision `99550627df0e9ec343914bf922612a6c3043180e` 的未修改副本）；官方 Hugging Face 与魔搭仓库需登录并同意许可才能下载。文件 SHA-256 已与镜像清单核对一致，但未能与官方哈希交叉核对；在 Windows 上用 Python `sherpa-onnx` 2.0.4 以相同的 `OfflineRecognizer.from_transducer` 参数加载该权重并解码中文合成语音成功（仅证明模型文件可用）。在 MuMu 模拟器（Android 15 / API 35，x86_64，debug 构建）上，Flutter 端已通过两段式分析流程实际完成模型复制、加载与整段转写（见 `README.md` 的验证范围）。
-  - 许可证与入库策略：权重受 VoxNexus ASR Community License 1.0 约束（评测、研究与商用免费；商用前需注册，商用产品需标注 “Powered by VoxNexus”）。权重文件被 `.gitignore` 忽略、**不进入版本库**，但放在 `assets/asr/voxnexus/` 下会随本地构建打包；如需更换为 FP32 `offline/` 或流式 `int8/`，按 README 下载到对应目录后重建即可。
+  - 许可证与入库策略：权重受 VoxNexus ASR Community License 1.0 约束（评测、研究与商用免费；商用前需注册，商用产品需标注 “Powered by VoxNexus”）。`offline-int8/` 权重（约 32 MB）已随仓库提交并随构建打包；FP32 `offline/` 与流式 `int8/` 权重未入库，如需改用按 README 下载到对应目录后重建即可。
   - 平台适配（`asr_platform_io.dart`）：模型复制到应用支持目录 `asr_models/voxnexus/<folder>`；WAV 用纯 Dart `tryDecodeWav` 解析（8/16/24/32 位 PCM、float32/64、多声道混单声道、重采样到 16 kHz），其它格式交给 `ffmpeg_kit_flutter_new` 解码为 16 kHz 单声道 f32le 并清理临时文件。
   - 引擎：`VoxNexusLocalAsr` 单例串行执行“探测 → 解码 → 加载（按导出目录缓存识别器）→ 推理”；探测结果缓存、失败可重试；所有失败统一包成 `LocalAsrException`，两段式分析器再包成中文的 `AiAnalysisException('内置语音转写失败：…')`。
   - 设置页：两段式下新增「转写方式」分段（内置 VoxNexus / 远程 ASR 接口）与模型状态（已就绪 / 未找到及放置说明 / 检查失败）；选内置时隐藏 ASR 模型、Base URL、Key 三个字段，模型未就绪时保存被拦截。`_analyzeTwoStage` 按 `ai_config.asrSource` 分流。
@@ -431,16 +431,16 @@ erDiagram
 | **UI 组件库** | `liquid_glass_widgets`（当前 1.35.0） | 指定组件库，60+ 液态玻璃组件；实际使用 `GlassThemeData.ios26()`、`GlassScaffold`、`GlassAppBar(fullBlur)`、`GlassContainer`、`GlassButton.custom`、`GlassToggle.button`、`GlassSegmentedControl`、`GlassTextField`/`GlassTextArea`、`GlassTabBar.bottom`、`GlassProgressIndicator`、`GlassDialog`、`GlassMenu` 等 | 启动前 `initialize()` 并用 `wrap()` 包裹；`GlassChip` 已弃用（项目改用 `TagPill` 胶囊 / `GlassToggle.button`）；`ios26` 主题下 `GlassAppBar` 需显式 `surfaceStyle: fullBlur` 才有滚动遮罩 |
 | **状态管理** | `flutter_riverpod` | 轻量、无 Context 强依赖、`AsyncValue` 契合录音与 AI 分析状态机 | 与 `Drift` 响应式 `Stream` 衔接自然 |
 | **路由导航** | `go_router` | 官方维护，声明式路由与路径参数 | 适配 Android 返回键与 iOS 侧滑返回、全屏子页 push |
-| **本地 SQLite** | `drift` + `drift_flutter` + `sqlite3`（开发：`drift_dev` / `build_runner`） | 强类型 SQL 与响应式 `Stream`，本地文件持久化 | 使用原生 `sqlite3` FFI；`audio_blobs` 表保留以兼容已有数据库，当前不再写入 |
+| **本地 SQLite** | `drift` + `drift_flutter`（开发：`drift_dev` / `build_runner`） | 强类型 SQL 与响应式 `Stream`，本地文件持久化 | 使用原生 `sqlite3` FFI（经 `drift_flutter` 传递引入，未直接依赖）；`audio_blobs` 表保留以兼容已有数据库，当前不再写入 |
 | **录音采集** | `record` | 一套 API 覆盖 Android / iOS，含权限检查与实时音量振幅流 | 需声明 Android `RECORD_AUDIO` 与 iOS `NSMicrophoneUsageDescription`（已在工程中配置） |
 | **文件上传** | `file_picker` | 成熟的原生文件选择 | 严格校验大小上限（25 MB）与时长上限（15 分钟），避免大文件占用内存 |
 | **音频播放** | `just_audio` | 原生稳定，进度/倍速/拖拽完善 | 通过 `StreamAudioSource` 播放内存字节流 |
 | **网络请求** | `dio` | 拦截器、超时、重试、Multipart、取消令牌成熟 | 明文 `http://` 自建地址需配置平台例外，云端接口使用 HTTPS |
 | **不可变模型** | 手写不可变类（v1.0 曾计划 `freezed` + `json_serializable`，实际未引入） | 项目约定领域模型手写；只有 Drift 生成代码 | `build_runner` 仅用于 `app_database.g.dart` |
 | **基础工具** | `uuid`、`path_provider`、`path`、`intl` | 成熟基础库 | `path_provider` 仅在原生适配器中调用 |
-| **图表/波形** | `fl_chart`（按需）+ 轻量振幅柱 | 评分雷达图/趋势图直接复用；录音实时波形消费 `record` 振幅流 | 控制重绘频率，保持帧率流畅 |
-| **图标** | `lucide_icons_flutter` 或 `cupertino_icons` | 线条简洁统一，适配液态玻璃风格 | 矢量图标按需引入 |
-| **内置语音识别** | `sherpa_onnx`（当前 2.0.4） | 官方 Flutter 插件，App 进程内运行 VoxNexus-ASR-zh-28M-v1 的 ONNX 导出，无需侧车；仅在 Android / iOS 进程内运行 | 支持 `offline/`（FP32 整段离线）、`offline-int8/`（INT8 整段离线）与 `int8/`（流式）三种导出，按此顺序选择；当前已放入 `offline-int8/` 权重，权重文件不入库但会随本地构建打包；首次加载会把模型复制到应用支持目录 `asr_models/voxnexus/<folder>` 并初始化识别器 |
+| **图表/波形** | 自绘 `CustomPainter`（`ScoreRing` 评分环）+ 轻量振幅柱 | 当前只有评分环与维度进度条，未引入图表库；录音实时波形消费 `record` 振幅流 | 控制重绘频率，保持帧率流畅 |
+| **图标** | `lucide_icons_flutter` | 线条简洁统一，适配液态玻璃风格 | 矢量图标按需引入 |
+| **内置语音识别** | `sherpa_onnx`（当前 2.0.4） | 官方 Flutter 插件，App 进程内运行 VoxNexus-ASR-zh-28M-v1 的 ONNX 导出，无需侧车；仅在 Android / iOS 进程内运行 | 支持 `offline/`（FP32 整段离线）、`offline-int8/`（INT8 整段离线）与 `int8/`（流式）三种导出，按此顺序选择；当前仓库已提交 `offline-int8/` 权重，会随构建打包；首次加载会把模型复制到应用支持目录 `asr_models/voxnexus/<folder>` 并初始化识别器 |
 | **原生音频解码** | `ffmpeg_kit_flutter_new`（当前 ^4.7.2） | 把 mp3 / m4a / aac / ogg / webm 等解码为 16 kHz 单声道 f32le；WAV 走纯 Dart 解析，不依赖它 | 仅在 Android / iOS 使用；会明显增加安装包体积 |
 
 ---

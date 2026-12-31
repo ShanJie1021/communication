@@ -47,7 +47,4 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# 内置 ASR 模型权重（VoxNexus ASR Community License 1.0；本地放入 assets 后会随构建打包，但不入版本库）
-assets/asr/voxnexus/*/*.onnx
-assets/asr/voxnexus/*/tokens.txt
-tool/asr_models/
+artifacts/
