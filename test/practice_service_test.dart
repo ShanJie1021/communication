@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:communication/core/database/app_database.dart';
@@ -75,6 +76,75 @@ class _HangingAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+const _testReplyText = '建议先停顿一秒，再复述对方的观点。';
+
+const _testConfig = AiConfig(
+  channel: AnalysisChannel.direct,
+  provider: AiProvider.openaiCompatible,
+  baseUrl: 'https://example.com/v1',
+  apiKey: 'test-key',
+  model: 'gpt-4o-mini',
+);
+
+Map<String, dynamic> _analysisJson() => {
+  'overallScore': 82,
+  'summary': '开场清楚，中段略快。',
+  'dimensionScores': [
+    {'name': '表达清晰度', 'score': 84, 'comment': '用词准确。'},
+    {'name': '逻辑结构', 'score': 80, 'comment': '层次基本清楚。'},
+  ],
+  'transcript': '大家好，我今天想讲三件事。',
+  'strengths': ['开场直接'],
+  'issues': [
+    {
+      'category': '表达清晰度',
+      'severity': 'medium',
+      'quote': '我今天想讲三件事',
+      'problem': '信息量偏大',
+      'suggestion': '先给结论再展开',
+    },
+  ],
+  'rewrittenSample': '我先把结论说清楚：……',
+  'actionItems': ['每段先给结论'],
+};
+
+/// 假 HTTP 适配器：分析请求返回合法 JSON 报告，追问请求返回纯文本回复。
+class _FakeAiAdapter implements HttpClientAdapter {
+  int calls = 0;
+  final List<Map<String, dynamic>> requests = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    calls++;
+    final body = jsonDecode(options.data as String) as Map<String, dynamic>;
+    requests.add(body);
+    final messages = body['messages'] as List? ?? const [];
+    // 多模态直连的 user 消息 content 是分块数组（含 input_audio），追问是纯字符串。
+    final isAnalysis = messages.any((m) => m is Map && m['content'] is List);
+    final content = isAnalysis ? jsonEncode(_analysisJson()) : _testReplyText;
+    return ResponseBody.fromString(
+      jsonEncode({
+        'choices': [
+          {
+            'message': {'role': 'assistant', 'content': content},
+          },
+        ],
+      }),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 AudioAsset _asset() {
   return AudioAsset(
     bytes: Uint8List.fromList([1, 2, 3, 4]),
@@ -92,6 +162,8 @@ void main() {
   late ScenarioRepository scenarioRepo;
   late PracticeService service;
   late ScenarioRow scenario;
+  late _FakeAiAdapter ai;
+  late Dio aiDio;
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
@@ -99,7 +171,10 @@ void main() {
     await scenarioRepo.ensureSeeded();
     storage = _MemoryAudioStorage();
     settings = SettingsRepository(db, secretStore: InMemorySecretStore());
-    service = PracticeService(db, AudioStore(storage), settings);
+    await settings.saveAiConfig(_testConfig);
+    ai = _FakeAiAdapter();
+    aiDio = Dio()..httpClientAdapter = ai;
+    service = PracticeService(db, AudioStore(storage), settings, dio: aiDio);
     scenario = (await db.getScenarioByCode('interview'))!;
   });
 
@@ -132,19 +207,23 @@ void main() {
       expect(await db.getResults(sessionId), isEmpty);
     });
 
-    test('Mock 通道分析生成报告；重析追加新版本并切换 latest', () async {
+    test('真实通道分析生成报告；重析追加新版本并切换 latest', () async {
       final sessionId = await createSession();
 
       final first = await service.analyzeSession(sessionId);
-      expect(first.result.overallScore, inInclusiveRange(0, 100));
-      expect(first.result.dimensionScores, isNotEmpty);
+      expect(first.result.overallScore, 82);
+      expect(first.result.dimensionScores, hasLength(2));
+      expect(first.result.transcript, contains('大家好'));
 
       final firstRows = await db.getResults(sessionId);
       expect(firstRows.length, 1);
       final firstId = firstRows.first.id;
+      final firstCreatedAt = firstRows.first.createdAt;
       expect(firstRows.first.isLatest, 1);
       expect(firstRows.first.promptSnapshot, contains(scenario.name));
-      expect(firstRows.first.provider, 'mock');
+      expect(firstRows.first.provider, 'custom');
+      expect(firstRows.first.modelName, 'gpt-4o-mini');
+      expect(ai.calls, 1);
 
       final done = (await db.getSession(sessionId))!;
       expect(done.status, SessionStatus.completed);
@@ -164,9 +243,34 @@ void main() {
 
       final latest = (await db.getLatestResult(sessionId))!;
       expect(latest.id, isNot(firstId));
+      // 即使两次分析落在同一毫秒，新版本的时间戳也严格更大，排序稳定。
+      expect(latest.createdAt, greaterThan(firstCreatedAt));
       expect(latest.promptSnapshot, contains('你是面试官'));
       expect(latest.promptSnapshot, contains('请做一分钟自我介绍'));
       expect(latest.promptSnapshot, isNot(contains('{{')));
+      expect(ai.calls, 2);
+    });
+
+    test('AI 接口未配置完整时分析被拦截并写入可读错误，不发起请求', () async {
+      await settings.resetAiConfig();
+      final sessionId = await createSession();
+
+      await expectLater(
+        () => service.analyzeSession(sessionId),
+        throwsA(
+          isA<AiAnalysisException>().having(
+            (e) => e.message,
+            'message',
+            contains('AI 通道尚未配置完整'),
+          ),
+        ),
+      );
+
+      final failed = (await db.getSession(sessionId))!;
+      expect(failed.status, SessionStatus.failed);
+      expect(failed.errorMessage, contains('Base URL'));
+      expect(ai.calls, 0);
+      expect(await db.getResults(sessionId), isEmpty);
     });
 
     test('音频缺失时分析失败并写入 errorMessage，不产生结果', () async {
@@ -258,7 +362,7 @@ void main() {
       final session = (await db.getSession(sessionId))!;
       final result = (await db.getLatestResult(sessionId))!;
 
-      final followUps = FollowUpService(db, settings);
+      final followUps = FollowUpService(db, settings, dio: aiDio);
       await followUps.send(
         session: session,
         scenarioName: scenario.name,
@@ -296,13 +400,13 @@ void main() {
     });
   });
 
-  group('FollowUpService 编排（Mock 通道）', () {
-    test('用户追问先落库，Mock 回复带标记；无待回复时 retry 拦截', () async {
+  group('FollowUpService 编排（真实通道 + 假 HTTP）', () {
+    test('用户追问先落库，真实回复记录模型名；无待回复时 retry 拦截', () async {
       final sessionId = await createSession();
       await service.analyzeSession(sessionId);
       final session = (await db.getSession(sessionId))!;
       final result = (await db.getLatestResult(sessionId))!;
-      final followUps = FollowUpService(db, settings);
+      final followUps = FollowUpService(db, settings, dio: aiDio);
 
       await followUps.send(
         session: session,
@@ -316,8 +420,18 @@ void main() {
       expect(rows.first.role, FollowUpRole.user);
       expect(rows.first.content, '我该怎么改开场？');
       expect(rows.last.role, FollowUpRole.assistant);
-      expect(rows.last.content, contains('Mock 演示回复'));
-      expect(rows.last.modelName, isNotEmpty);
+      expect(rows.last.content, _testReplyText);
+      expect(rows.last.modelName, 'gpt-4o-mini');
+
+      // 追问请求复用当前配置：带报告上下文的 system + 用户问题。
+      final request = ai.requests.last;
+      expect(request['model'], 'gpt-4o-mini');
+      final messages = request['messages'] as List;
+      expect(messages, hasLength(2));
+      expect(messages.first['role'], 'system');
+      expect(messages.first['content'], contains(scenario.name));
+      expect(messages.first['content'], contains('开场清楚，中段略快。'));
+      expect(messages.last, {'role': 'user', 'content': '我该怎么改开场？'});
 
       // 最后一条已经是 AI 回复，重试不会重复插入用户消息。
       await expectLater(
@@ -359,15 +473,6 @@ void main() {
       final session = (await db.getSession(sessionId))!;
       final result = (await db.getLatestResult(sessionId))!;
 
-      await settings.saveAiConfig(
-        const AiConfig(
-          channel: AnalysisChannel.direct,
-          provider: AiProvider.openaiCompatible,
-          baseUrl: 'https://example.com/v1',
-          apiKey: 'test-key',
-          model: 'gpt-4o-mini',
-        ),
-      );
       final adapter = _HangingAdapter();
       final dio = Dio()..httpClientAdapter = adapter;
       final followUps = FollowUpService(db, settings, dio: dio);
@@ -398,9 +503,9 @@ void main() {
       expect(afterCancel.single.role, FollowUpRole.user);
       expect(afterCancel.single.content, '开场怎么改？');
 
-      // 切回 Mock 通道后「重试上一条」应补上 AI 回复，且不重复插入用户消息。
-      await settings.saveAiConfig(AiConfig.defaults);
-      await followUps.retry(
+      // 换用正常响应的适配器重试「重试上一条」，应补上 AI 回复且不重复插入用户消息。
+      final retryFollowUps = FollowUpService(db, settings, dio: aiDio);
+      await retryFollowUps.retry(
         session: session,
         scenarioName: scenario.name,
         result: result,
@@ -408,7 +513,42 @@ void main() {
       final afterRetry = await db.getFollowUps(result.id);
       expect(afterRetry.length, 2);
       expect(afterRetry.last.role, FollowUpRole.assistant);
-      expect(afterRetry.last.content, contains('Mock 演示回复'));
+      expect(afterRetry.last.content, _testReplyText);
+    });
+
+    test('连续追问的消息时间戳严格递增，顺序不会因同毫秒而错乱', () async {
+      final sessionId = await createSession();
+      await service.analyzeSession(sessionId);
+      final session = (await db.getSession(sessionId))!;
+      final result = (await db.getLatestResult(sessionId))!;
+      final followUps = FollowUpService(db, settings, dio: aiDio);
+
+      await followUps.send(
+        session: session,
+        scenarioName: scenario.name,
+        result: result,
+        text: '第一问',
+      );
+      await followUps.send(
+        session: session,
+        scenarioName: scenario.name,
+        result: result,
+        text: '第二问',
+      );
+
+      final rows = await db.getFollowUps(result.id);
+      expect(rows.length, 4);
+      expect(rows.map((r) => r.role).toList(), [
+        FollowUpRole.user,
+        FollowUpRole.assistant,
+        FollowUpRole.user,
+        FollowUpRole.assistant,
+      ]);
+      expect(rows[0].content, '第一问');
+      expect(rows[2].content, '第二问');
+      for (var i = 1; i < rows.length; i++) {
+        expect(rows[i].createdAt, greaterThan(rows[i - 1].createdAt));
+      }
     });
   });
 }

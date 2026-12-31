@@ -10,7 +10,8 @@
 >
 > - **平台范围（v1.2）**：仅保留 Android / iOS 原生端；H5 / Web 的条件导出、`web/` 目录、`tool/serve_web.py` 与 `package:web` 依赖已移除，内置 ASR 只在原生进程内运行（模型选择顺序 `offline/` → `offline-int8/` → `int8/`）。当前本地已放入 `offline-int8/` 权重（魔搭公开镜像，约 32 MB），`offline/` 与 `int8/` 未放入。
 > - **产品定位**：应用名“沟通复盘”，定位“复盘 · 预训练”，不再使用“练习 / 对练”作为功能名。场景内先选目的 `SessionPurpose { review, pretrain }`（`lib/features/practice/domain/session_purpose.dart`），标题、按钮、引导提示、分析中文案、记录标签均随目的切换；数据库新增 `practice_sessions.purpose TEXT NOT NULL DEFAULT 'review'`（v2 通过 `onUpgrade` 自动加列，旧记录视为复盘；v3 新增 `follow_up_messages` 后当前 `schemaVersion = 3`）。
-> - **报告后 AI 追问对话（v1.3，schemaVersion = 3）**：报告页新增「继续和 AI 聊」入口，进入 `/sessions/:sessionId/chat?resultId=&ask=`。新表 `follow_up_messages` 按分析结果版本归档多轮追问（`role` user/assistant、`content`、`model_name`、`created_at`，索引 `(result_id, created_at)`）；`onUpgrade` 从 v2 自动建表与索引，`deleteSessionCascade` / `clearAllData` 一并清理。发送时由 `buildFollowUpSystemPrompt` 把场景、题目、备注、分数、维度、转写稿（截断 4000 字）、问题诊断、亮点、改写示范与行动清单拼成 system 提示，带最近 16 条历史（`kFollowUpHistoryLimit`）发往当前配置的通道：Mock 返回带「Mock 演示回复」标记的文本；OpenAI 兼容走 `/chat/completions`（两段式用文本模型 `effectiveTextModel`）；Gemini 直连走 `models/{model}:generateContent`（`systemInstruction` + `contents`，assistant→model、首条必须 user、连续同角色合并）。回复以纯文本落库并记录 `model_name`；失败时保留用户消息并提供「重试上一条」。代码见 `features/practice/domain/follow_up_models.dart`、`data/follow_up_service.dart`、`presentation/follow_up_chat_page.dart`。
+> - **报告后 AI 追问对话（v1.3，schemaVersion = 3）**：报告页新增「继续和 AI 聊」入口，进入 `/sessions/:sessionId/chat?resultId=&ask=`。新表 `follow_up_messages` 按分析结果版本归档多轮追问（`role` user/assistant、`content`、`model_name`、`created_at`，索引 `(result_id, created_at)`）；`onUpgrade` 从 v2 自动建表与索引，`deleteSessionCascade` / `clearAllData` 一并清理。发送时由 `buildFollowUpSystemPrompt` 把场景、题目、备注、分数、维度、转写稿（截断 4000 字）、问题诊断、亮点、改写示范与行动清单拼成 system 提示，带最近 16 条历史（`kFollowUpHistoryLimit`）发往当前配置的通道：OpenAI 兼容走 `/chat/completions`（两段式用文本模型 `effectiveTextModel`）；Gemini 直连走 `models/{model}:generateContent`（`systemInstruction` + `contents`，assistant→model、首条必须 user、连续同角色合并）。回复以纯文本落库并记录 `model_name`；失败时保留用户消息并提供「重试上一条」。代码见 `features/practice/domain/follow_up_models.dart`、`data/follow_up_service.dart`、`presentation/follow_up_chat_page.dart`。
+> - **仅真实通道（移除 Mock）**：Mock 演示通道、样例分析脚本、`mock_analyzer.dart` 与相关测试数据已全部删除；`AnalysisChannel` 只保留 `direct`（多模态直连）与 `twoStage`（两段式 ASR + LLM），默认 `twoStage`；旧的 `channel: "mock"` 配置读取时自动回落到 `twoStage`（`AnalysisChannel.parse` 的兜底值）。`AiConfig.validate()` 不再有免检分支：未填 Base URL / API Key / 模型时，设置页保存前拦截，`PracticeService.analyzeSession` 与 `FollowUpService` 在发请求前拦截并给出中文提示，练习页通道卡片会显示「AI 通道尚未配置完整：…」并引导到设置。默认配置的 `baseUrl`、`model`、`apiKey`、`asrModel` 全部为空，不预填任何供应商的地址或模型（`AiProvider.exampleBaseUrl` / `exampleModel` 只用作输入框占位提示）；切换供应商或通道不会预填或改写已填写内容。
 > - **视觉方案**：`GlassThemeData.ios26()`（原 v1.0 计划的 `classic` 已替换）；颜色系统保持克制：`AppBackground` 为中性浅灰纵向渐变（无彩色光斑、渐变或发光）；`AppPalette` 仅保留一个品牌强调色（`brand` 作填充/图标、`brandDeep` 作文本与实心按钮）、中性墨色/表面色与可访问的深色语义色（`success #1E7B34`、`warning #A05A00`、`danger #D70015`、`info #0060DF`）；场景主题色只用于场景图标底与卡片小图标。`MaterialApp.router` 的 builder 保留透明 `Material` 承接文字样式，并显式声明 `zh_CN` 本地化。
 > - **优先使用库现成组件（共享层薄封装，页面 API 基本不变）**：`SectionCard` → `GlassContainer(LiquidRoundedSuperellipse)`；`PrimaryButton` / `SecondaryButton` → `GlassButton.custom`；`LinkButton` → 透明 `GlassButton.custom`；`AppTextField` → `GlassTextField` / `GlassTextArea`；`SegmentedTabs` → `GlassSegmentedControl`；`ChoicePill` → `GlassToggle.button`；`LoadingView` → `GlassProgressIndicator.circular`；`AudioPlayerBar` 使用 `GlassButton` + `GlassProgressIndicator.linear`；底部 Tab 为 `GlassTabBar.bottom`。
 > - **例外**：`TagPill`（只读小标签）为浅底描边胶囊 `Container`，因为库的 `GlassChip` 在 1.35 已弃用，且在窄 `Wrap` 中会把文字截成省略号；`GlassWell` 为更轻的浅色内嵌提示块。
@@ -63,7 +64,7 @@ flowchart TD
         AudioStore["音频存储适配器 (应用私有目录文件)"]
         Recorder["录音与文件选择器适配器 (record / file_picker)"]
         Player["音频播放器适配器 (just_audio)"]
-        AiClient["AI 分析适配器 (多模态直连 / ASR+LLM 两段式 / Mock)"]
+        AiClient["AI 分析适配器 (多模态直连 / ASR+LLM 两段式)"]
         Net["Dio 网络客户端 (超时 / 重试 / CancelToken / SSE)"]
     end
 
@@ -94,7 +95,7 @@ flowchart TD
 | `lib/features/practice/` | 复盘 / 预训练：`SessionPurpose` 目的切换、实时录音（计时 / 暂停续录 / 取消）、音频上传、格式/大小/时长校验、试听预览、补充备注、发起分析、结果报告页与复盘记录页（`history_page.dart`） |
 | `lib/features/analysis/` | AI 分析：分析进度状态机、结构化建议展示（总评、维度得分、逐字稿、问题标注、改写示范、行动清单）、调整 Prompt 并重析、多版本分析对比 |
 | `lib/features/history/` | 历史记录：按场景筛选、搜索、查看过往分析、回放原录音、删除记录与联动清理音频 |
-| `lib/features/settings/` | 测试期调试配置：AI 模型/供应商切换、API Base URL 与临时测试 Key、Mock 模式开关、场景与 Prompt 包导入/导出（JSON）、本地数据清理 |
+| `lib/features/settings/` | AI 通道配置（多模态直连 / 两段式、供应商、API Base URL / Key / 模型、内置或远程 ASR）、场景与 Prompt 包导入/导出（JSON）、本地数据清理；密钥只写系统安全存储 |
 | `lib/features/realtime_voice/` | **预留骨架**：面向后续“实时语音预训练”的会话引擎接口、流式音频通道与状态模型；占位页支持场景选择与实时系统 Prompt 预览 |
 
 ---
@@ -113,7 +114,7 @@ flowchart TD
 | **分析结果页** | `/sessions/:sessionId` | 展示总评与分项得分、转写稿（问题句高亮）、结构化整改建议、示范改写对比、原音频迷你播放器；支持 **“调整 Prompt 并重析”** 及 **同一录音的多版本分析切换对比** | `GlassCard`、`GlassSegmentedControl`、`GlassDialog`、`GlassSheet`、`GlassButton` |
 | **追问对话页** | `/sessions/:sessionId/chat?resultId=&ask=` | 报告页「继续和 AI 聊」进入；按分析结果版本加载并实时保存多轮追问（用户 / AI 气泡、复制、建议追问、错误重试），`ask` 非空时进入后自动发送首条追问；对话绑定当前查看的分析版本，返回报告后再进入消息仍在 | `GlassScaffold`、`GlassAppBar`、`GlassWell`、`GlassTextArea`、`ChoicePill`、`GlassIconButton` |
 | **历史记录** | `/history` | 按场景筛选历史练习，展示日期、时长、总分、模式标识（录音/上传）、最新分析版本号；支持跳转结果页、回放、删除 | `GlassTabBar.searchable`（或 `GlassCard` + 筛选条）、`GlassDialog` |
-| **设置与调试** | `/settings` | 切换 AI 通道（真实接口 / Mock 演示）、配置临时 API 地址与 Key、**场景与 Prompt 包 JSON 导入/导出**、清理音频缓存或清空全部 SQLite 数据 | `GlassSwitch`、`GlassTextField`、`GlassSegmentedControl`、`GlassDialog` |
+| **设置与调试** | `/settings` | 切换 AI 通道（多模态直连 / 两段式）、配置 API 地址、Key 与模型、**场景与 Prompt 包 JSON 导入/导出**、清理音频缓存或清空全部 SQLite 数据 | `GlassSwitch`、`GlassTextField`、`GlassSegmentedControl`、`GlassDialog` |
 
 ### 2.2 响应式视口策略（宽屏与窄屏）
 
@@ -214,9 +215,9 @@ flowchart LR
 - **采集格式策略**：Android / iOS 均录制 `AAC-LC (.m4a)`，24 kHz、单声道、64 kbps（`IoRecorderPlatform`），单次最长 15 分钟。
 - **上传文件校验**：允许 `mp3`、`m4a`、`wav`、`aac`、`ogg`、`webm`；客户端先做大小上限（`25MB`）与时长上限（`15 分钟`）校验，防止内存占用过高或接口超时。
 
-### 4.2 AI 分析三通道设计（可插拔）
+### 4.2 AI 分析双通道设计（可插拔）
 
-定义统一接口 `AiAnalyzer`，支持 3 种实现切换：
+定义统一接口 `AiAnalyzer`，支持 2 种实现切换（全部调用真实 AI 接口）：
 
 ```mermaid
 flowchart LR
@@ -228,9 +229,6 @@ flowchart LR
     Mode -->|"方案B: 两段式 ASR + LLM"| ASR["语音转写<br/>(内置 VoxNexus / 远程 ASR 接口)"]
     ASR --> TextLLM["转写文本 + 声学摘要(时长/语速/停顿) + 拼装后 Prompt"]
     TextLLM --> Parser
-
-    Mode -->|"方案C: Mock 分析器"| Mock["本地预设样例结果<br/>(无 Key / 离线 UI 联调)"]
-    Mock --> Parser
 
     Parser --> Result["AnalysisResult<br/>(总评 / 维度分 / 转写 / 问题定位 / 改写示范 / 行动清单)"]
 ```
@@ -264,10 +262,8 @@ flowchart LR
     DB -->|最近 16 条历史| Prompt["buildFollowUpSystemPrompt<br/>报告 + 转写稿 + 历史"]
     Report -->|AnalysisResult.fromRow| Prompt
     Prompt --> Client{"FollowUpChatClient<br/>复用当前 AI 配置"}
-    Client -->|Mock| MockT["演示回复 (带 Mock 标记)"]
     Client -->|OpenAI 兼容 /chat/completions| OAI["文本模型: 两段式 effectiveTextModel / 其余 model"]
     Client -->|Gemini 直连 generateContent| Gem["systemInstruction + contents"]
-    MockT --> DB
     OAI --> DB
     Gem --> DB
     DB -->|Stream 实时刷新| Chat
@@ -276,13 +272,13 @@ flowchart LR
 - **入口与路由**：报告页总分卡下方新增「还想追问？和 AI 接着聊」卡片（`result_page.dart` 的 `_buildFollowUpEntry`），按报告生成 3 条左右建议追问（`followUpSuggestions`）；点建议问题走 `/sessions/:sessionId/chat?resultId=...&ask=...` 自动发送，点主按钮只带 `resultId` 进入空对话。对话按分析结果版本归属：切换报告版本后进入的是该版本自己的对话。
 - **系统提示**（`buildFollowUpSystemPrompt`）：场景与用途（复盘 / 预训练）、题目（标题为「自由表达」时留空）、补充备注、综合得分、一句话总结、维度得分与点评、转写稿（截断到 4000 字）、问题诊断（严重度 / 类别 / 原句 / 问题 / 建议）、亮点、改写示范、行动清单，以及回答要求（简体中文、结论先行、约 300 字、只依据报告与对话、不编造音色等未提供的信息、可直接照说的话术、不输出 JSON）。
 - **历史与裁剪**（`recentFollowUpTurns`）：过滤空内容与非法角色，只取最近 `kFollowUpHistoryLimit = 16` 条，单条截断到 `kFollowUpMessageMaxChars = 4000` 字；单条用户追问上限 `kFollowUpQuestionMaxChars = 2000` 字（超出时输入栏提示并禁用发送）。
-- **通道复用**（`FollowUpChatClient`）：读取 `SettingsRepository.loadAiConfig()`，不新增任何配置项。Mock 通道返回带「（Mock 演示回复）」的说明文本，不发起网络请求；OpenAI 兼容通道 POST `{baseUrl}/chat/completions`（baseUrl 已以 `/chat/completions` 结尾则直接使用），body 为 `{model, temperature, messages: [system, ...历史]}`，两段式使用 `effectiveTextModel`；Gemini 直连 POST `{baseUrl}/models/{model}:generateContent`，带 `x-goog-api-key`，body 为 `{systemInstruction: {parts:[{text}]}, contents, generationConfig: {temperature}}`，`geminiFollowUpContents` 负责把 assistant 映射为 model、丢弃开头非 user 的条目、合并连续同角色消息。响应解析复用 `extractOpenAiText` / `extractGeminiText`，失败复用 `friendlyAiError(action: 'AI 回复')`，空回复抛「模型没有返回内容，请稍后重试。」。
+- **通道复用**（`FollowUpChatClient`）：读取 `SettingsRepository.loadAiConfig()`，不新增任何配置项；配置未通过 `validate()` 时在发请求前抛中文错误（提示到「设置 → AI 分析通道」完成配置）。OpenAI 兼容通道 POST `{baseUrl}/chat/completions`（baseUrl 已以 `/chat/completions` 结尾则直接使用），body 为 `{model, temperature, messages: [system, ...历史]}`，两段式使用 `effectiveTextModel`；Gemini 直连 POST `{baseUrl}/models/{model}:generateContent`，带 `x-goog-api-key`，body 为 `{systemInstruction: {parts:[{text}]}, contents, generationConfig: {temperature}}`，`geminiFollowUpContents` 负责把 assistant 映射为 model、丢弃开头非 user 的条目、合并连续同角色消息。响应解析复用 `extractOpenAiText` / `extractGeminiText`，失败复用 `friendlyAiError(action: 'AI 回复')`，空回复抛「模型没有返回内容，请稍后重试。」。
 - **发送编排**（`FollowUpService`）：`send` 先校验并写入用户消息（失败也保留），再调用 `_generateReply` 读取该版本的全部消息、生成 system 提示、请求模型并写入 assistant 消息（记录 `model_name`）；`retry` 仅在最后一条为 user 时重新生成，不重复插入用户消息。对话页在等待时显示「AI 正在思考…」气泡（提示复杂问题可能需要 1–2 分钟），失败显示错误与「重试上一条」。
 - **界面**：`FollowUpChatPage` 使用 `GlassScaffold(extendBody: false, resizeToAvoidBottomInset: true)`（键盘弹起时输入栏随之上移），顶部为 `fullBlur` 的 `GlassAppBar`（标题「和 AI 继续聊」、返回按钮）；内容区顶部是「已结合 vN 报告 · 分数 · 场景名」上下文条；用户气泡右对齐（`brandDeep` 实心、白字），AI 气泡左对齐（`GlassWell` + 可选中文本，下方显示 `AI · 模型名 · 时间` 与「复制」）；空状态给出图标、说明与建议追问芯片；底部输入栏为 1–4 行 `GlassTextArea` + 48×48 发送按钮，有内容且未超限时着色为 `brandDeep`。新消息到达时自动滚到底部。
 
 ### 4.4 网络与 Base URL 配置
 
-- 设置页提供可配置的 `Base URL`：默认直连官方接口，也可指向自建网关或反向代理（后续可直接演进为正式后端网关并收回客户端 Key）；
+- 设置页提供可配置的 `Base URL`：默认留空，由用户自行填写（可填官方接口、自建网关或反向代理；后续可直接演进为正式后端网关并收回客户端 Key）；
 - 多模态直连与两段式远程 ASR 需要设备联网；若 Base URL 是明文 `http://` 的自建服务（如本机侧车），需在平台上允许明文流量（Android `usesCleartextTraffic` / network security config、iOS ATS 例外），或改用 HTTPS。工程在 Android 端自带 `android/app/src/main/res/xml/network_security_config.xml`，只对 `127.0.0.1` 与 `localhost` 放行明文 HTTP（供 just_audio 的 `StreamAudioSource` 本地代理提供内存音频字节，试听与时长探测都走它），其它域名维持系统默认的仅 HTTPS，不影响云端接口。
 
 ---
@@ -357,7 +353,7 @@ erDiagram
         int prompt_version_used "分析时使用的场景Prompt版本"
         text prompt_snapshot "分析时实际发送的可编辑Prompt快照"
         int is_latest "1最新 0历史对比版本"
-        text provider "gemini/openai/custom/mock"
+        text provider "gemini/openai/custom"
         text model_name "实际调用模型"
         int overall_score "0-100综合分"
         text summary "总评"
@@ -484,5 +480,5 @@ erDiagram
 | :--- | :--- | :--- |
 | **阶段 1：工程骨架与基础验证** | 创建 Flutter 工程（Android / iOS）；集成 `liquid_glass_widgets` + `go_router` + `riverpod` + `drift`；落地 5 个预置场景、新建/编辑 Prompt 页与设置页 | 原生设备 / 模拟器上玻璃效果正常渲染；新建/修改 Prompt 后数据持久化；占位符校验与预览可用 |
 | **阶段 2：录音/上传与本地回放闭环** | 集成 `record` + `file_picker` + `just_audio` + `AudioStorage` 适配器 | Android / iOS 完成实时录音、文件上传、试听回放、重启后回放、删除记录与联动清理音频 |
-| **阶段 3：AI 分析与 Prompt 调优闭环** | 先用 Mock 跑通结果页全字段与重试，再接入真实大模型与两段式（内置 VoxNexus / 远程 ASR） | 可基于同一段录音微调 Prompt 并多次重析对比；解析失败可保留 `raw_response`；支持 JSON 导入/导出场景包 |
+| **阶段 3：AI 分析与 Prompt 调优闭环** | 接入真实大模型与两段式（内置 VoxNexus / 远程 ASR），用假 HTTP 适配器在测试中覆盖结果页全字段与重试 | 可基于同一段录音微调 Prompt 并多次重析对比；解析失败可保留 `raw_response`；支持 JSON 导入/导出场景包 |
 | **阶段 4：Android / iOS 真机回归** | 适配原生权限弹窗、音频编码、后台/中断恢复、磁盘路径与 Impeller 完整折射渲染；验证内置 VoxNexus 权重（offline / offline-int8 / int8）与 FFmpeg 解码 | Android / iOS 真机端全流程可用，导入别的设备导出的场景包即可复用配置 |

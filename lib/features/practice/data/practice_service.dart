@@ -110,6 +110,12 @@ class PracticeService {
         throw const AiAnalysisException('找不到该记录的音频数据，无法分析；请重新录制或上传。');
       }
       final config = await _settingsRepo.loadAiConfig();
+      final configError = config.validate();
+      if (configError != null) {
+        throw AiAnalysisException(
+          'AI 通道尚未配置完整：$configError。请到“设置 → AI 分析通道”完成配置后再开始。',
+        );
+      }
       final rubric =
           override?.rubric ?? RubricCodec.decode(scenario.rubricJson);
       final template = override?.promptTemplate ?? scenario.promptTemplate;
@@ -149,12 +155,18 @@ class PracticeService {
       final result = output.result;
       final resultId = _uuid.v4();
       final now = _now();
+      // 同一毫秒内多次重析时让新版本时间戳严格递增，避免版本顺序被随机 UUID 影响。
+      final existingResults = await _db.getResults(sessionId);
+      final resultAt =
+          existingResults.isEmpty || now > existingResults.first.createdAt
+          ? now
+          : existingResults.first.createdAt + 1;
       await _db.transaction(() async {
         await _db.insertAnalysisResult(
           AnalysisResultsCompanion.insert(
             id: resultId,
             sessionId: sessionId,
-            createdAt: now,
+            createdAt: resultAt,
             promptVersionUsed: Value(scenario.promptVersion),
             // 记录本次使用的可编辑层 Prompt 快照（已渲染占位符）；锁定层由客户端常量提供。
             promptSnapshot: Value(renderedPrompt),

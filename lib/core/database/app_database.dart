@@ -82,7 +82,7 @@ class AnalysisResults extends Table {
   IntColumn get promptVersionUsed => integer().withDefault(const Constant(1))();
   TextColumn get promptSnapshot => text().withDefault(const Constant(''))();
   IntColumn get isLatest => integer().withDefault(const Constant(1))();
-  TextColumn get provider => text().withDefault(const Constant('mock'))();
+  TextColumn get provider => text().withDefault(const Constant('openai'))();
   TextColumn get modelName => text().withDefault(const Constant(''))();
   IntColumn get overallScore => integer().withDefault(const Constant(0))();
   TextColumn get summary => text().withDefault(const Constant(''))();

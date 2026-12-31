@@ -5,16 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('AiConfig', () {
-    test('默认配置为 Mock 通道且无需任何校验', () {
+    test('默认配置为两段式真实通道，地址 / 模型 / 密钥均为空并由用户自行填写', () {
       const c = AiConfig.defaults;
-      expect(c.channel, AnalysisChannel.mock);
-      expect(c.isMock, isTrue);
-      expect(c.validate(), isNull);
+      expect(c.channel, AnalysisChannel.twoStage);
       expect(c.provider, AiProvider.openaiCompatible);
-      expect(c.baseUrl, AiProvider.openaiCompatible.defaultBaseUrl);
-      expect(c.model, AiProvider.openaiCompatible.defaultModel);
-      expect(c.temperature, 0.3);
+      expect(c.baseUrl, isEmpty);
+      expect(c.model, isEmpty);
+      expect(c.apiKey, isEmpty);
+      expect(c.asrModel, isEmpty);
+      expect(c.asrBaseUrl, isEmpty);
+      expect(c.asrApiKey, isEmpty);
+      expect(c.textModel, isEmpty);
       expect(c.asrSource, AsrSource.builtIn);
+      expect(c.temperature, 0.3);
+      expect(c.validate(), contains('Base URL'));
     });
 
     test('真实通道路由校验：Base URL、Key、模型', () {
@@ -133,16 +137,27 @@ void main() {
       expect(decoded.textModel, 'gpt-4o-mini');
       expect(decoded.temperature, 1.2);
 
-      expect(AiConfig.fromJsonString(null).isMock, isTrue);
-      expect(AiConfig.fromJsonString('not-json').channel, AnalysisChannel.mock);
-      expect(AiConfig.fromJsonString('[]').channel, AnalysisChannel.mock);
+      expect(AiConfig.fromJsonString(null).channel, AnalysisChannel.twoStage);
+      expect(
+        AiConfig.fromJsonString('not-json').channel,
+        AnalysisChannel.twoStage,
+      );
+      expect(
+        AiConfig.fromJsonString('[]').channel,
+        AnalysisChannel.twoStage,
+      );
       expect(
         AiConfig.fromJson({
           'channel': 'weird',
           'provider': 'weird',
           'temperature': 9,
         }).channel,
-        AnalysisChannel.mock,
+        AnalysisChannel.twoStage,
+      );
+      // 旧版本保存的 mock 通道在升级后自动回落到默认的两段式真实通道。
+      expect(
+        AiConfig.fromJson({'channel': 'mock'}).channel,
+        AnalysisChannel.twoStage,
       );
       expect(
         AiConfig.fromJson({
@@ -154,6 +169,16 @@ void main() {
       );
       expect(AiConfig.fromJson({'temperature': 9}).temperature, 1.5);
       expect(AiConfig.fromJson({'temperature': -3}).temperature, 0.0);
+
+      // 缺失字段时同样回落到空值，不预填任何供应商的地址 / 模型 / 密钥。
+      final empty = AiConfig.fromJson(const {});
+      expect(empty.channel, AnalysisChannel.twoStage);
+      expect(empty.baseUrl, isEmpty);
+      expect(empty.model, isEmpty);
+      expect(empty.apiKey, isEmpty);
+      expect(empty.asrModel, isEmpty);
+      expect(empty.asrBaseUrl, isEmpty);
+      expect(empty.asrApiKey, isEmpty);
     });
 
     test('旧配置没有 asrSource 时按 ASR 字段回落，显式值优先', () {
@@ -207,7 +232,9 @@ void main() {
     test('枚举 parse 与文案', () {
       expect(AnalysisChannel.parse('direct'), AnalysisChannel.direct);
       expect(AnalysisChannel.parse('twoStage'), AnalysisChannel.twoStage);
-      expect(AnalysisChannel.parse('unknown'), AnalysisChannel.mock);
+      expect(AnalysisChannel.parse('unknown'), AnalysisChannel.twoStage);
+      expect(AnalysisChannel.parse('mock'), AnalysisChannel.twoStage);
+      expect(AnalysisChannel.values, hasLength(2));
       expect(AiProvider.parse('gemini'), AiProvider.gemini);
       expect(AiProvider.parse(null), AiProvider.openaiCompatible);
       expect(AsrSource.parse('remote'), AsrSource.remote);
@@ -225,11 +252,14 @@ void main() {
       expect(
         AiProvider.values.every(
           (p) =>
-              p.defaultBaseUrl.startsWith('https://') &&
-              p.defaultModel.isNotEmpty,
+              p.exampleBaseUrl.startsWith('https://') &&
+              p.exampleModel.isNotEmpty,
         ),
         isTrue,
       );
+      // 占位示例只是输入提示，不应等于默认配置里预填的值（默认全部为空）。
+      expect(AiConfig.defaults.baseUrl, isEmpty);
+      expect(AiConfig.defaults.model, isEmpty);
     });
   });
 }

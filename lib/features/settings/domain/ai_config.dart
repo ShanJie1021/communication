@@ -1,33 +1,30 @@
 import 'dart:convert';
 
-/// 分析通道：
-/// - [mock]：本地预设样例（无 Key 离线联调）。
+/// 分析通道（均为真实模型调用）：
 /// - [direct]：原生多模态 LLM 直传音频（OpenAI 兼容 / Gemini）。
-/// - [twoStage]：两段式 ASR 转写 + 文本 LLM 评估（OpenAI 兼容）。
+/// - [twoStage]：两段式 ASR 转写 + 文本 LLM 评估（OpenAI 兼容），默认通道。
 enum AnalysisChannel {
-  mock,
   direct,
   twoStage;
 
   String get wire => name;
 
   String get label => switch (this) {
-    AnalysisChannel.mock => 'Mock 演示',
     AnalysisChannel.direct => '多模态直连',
     AnalysisChannel.twoStage => '两段式 ASR + LLM',
   };
 
   String get description => switch (this) {
-    AnalysisChannel.mock => '无需 Key，离线生成结构完整的样例分析，用于界面联调。',
     AnalysisChannel.direct => '把音频与拼装后的 Prompt 一次性发送给多模态模型。',
     AnalysisChannel.twoStage =>
       '先用 App 内置 VoxNexus 模型（或远程 ASR 接口）转写，再把转写稿与声学摘要交给文本模型评估。',
   };
 
+  /// 旧版本保存的 `mock` 通道或未知值统一回落到默认的两段式通道。
   static AnalysisChannel parse(String? value) {
     return AnalysisChannel.values.firstWhere(
       (e) => e.name == value,
-      orElse: () => AnalysisChannel.mock,
+      orElse: () => AnalysisChannel.twoStage,
     );
   }
 }
@@ -70,12 +67,14 @@ enum AiProvider {
     AiProvider.gemini => 'Gemini',
   };
 
-  String get defaultBaseUrl => switch (this) {
+  /// 输入框里的占位示例地址：仅作填写提示，不会作为默认值预填，也不会在切换供应商时自动写入。
+  String get exampleBaseUrl => switch (this) {
     AiProvider.openaiCompatible => 'https://api.openai.com/v1',
     AiProvider.gemini => 'https://generativelanguage.googleapis.com/v1beta',
   };
 
-  String get defaultModel => switch (this) {
+  /// 输入框里的占位示例模型名：仅作填写提示，不会作为默认值预填。
+  String get exampleModel => switch (this) {
     AiProvider.openaiCompatible => 'gpt-4o-mini',
     AiProvider.gemini => 'gemini-2.5-flash',
   };
@@ -88,16 +87,19 @@ enum AiProvider {
   }
 }
 
-/// 测试期调试配置：AI 通道、供应商、Base URL、临时 Key 与模型名。
+/// AI 通道配置：通道、供应商、Base URL、Key、模型与温度。
+///
+/// 默认值全部留空（Base URL、模型、API Key、ASR 模型等），不预填任何供应商的地址或模型，
+/// 由用户在设置页自行填写；未填完整时 [validate] 会拦截保存与分析。
 class AiConfig {
   const AiConfig({
-    this.channel = AnalysisChannel.mock,
+    this.channel = AnalysisChannel.twoStage,
     this.provider = AiProvider.openaiCompatible,
-    this.baseUrl = 'https://api.openai.com/v1',
+    this.baseUrl = '',
     this.apiKey = '',
-    this.model = 'gpt-4o-mini',
+    this.model = '',
     this.asrSource = AsrSource.builtIn,
-    this.asrModel = 'whisper-1',
+    this.asrModel = '',
     this.asrBaseUrl = '',
     this.asrApiKey = '',
     this.textModel = '',
@@ -126,8 +128,6 @@ class AiConfig {
   final double temperature;
 
   static const AiConfig defaults = AiConfig();
-
-  bool get isMock => channel == AnalysisChannel.mock;
 
   String get effectiveAsrBaseUrl =>
       asrBaseUrl.trim().isEmpty ? baseUrl.trim() : asrBaseUrl.trim();
@@ -179,15 +179,16 @@ class AiConfig {
   };
 
   factory AiConfig.fromJson(Map<String, dynamic> json) {
-    final asrModel = (json['asrModel'] ?? 'whisper-1').toString();
+    final asrModel = (json['asrModel'] ?? '').toString();
     final asrBaseUrl = (json['asrBaseUrl'] ?? '').toString();
     final asrApiKey = (json['asrApiKey'] ?? '').toString();
     // 旧版本没有 asrSource：只要改过 ASR 模型 / 地址 / Key，就仍按远程 ASR 处理，
     // 避免已配置本机侧车或云端 ASR 的用户升级后被切到内置模型。
+    // 注：旧版本默认 asrModel 为 'whisper-1'，与空值一样视为“未改动”。
     final hasAsrSource =
         json['asrSource'] != null && json['asrSource'].toString().isNotEmpty;
     final legacyRemote =
-        asrModel.trim() != 'whisper-1' ||
+        (asrModel.trim().isNotEmpty && asrModel.trim() != 'whisper-1') ||
         asrBaseUrl.trim().isNotEmpty ||
         asrApiKey.trim().isNotEmpty;
     final asrSource = hasAsrSource
@@ -222,15 +223,14 @@ class AiConfig {
     return defaults;
   }
 
-  /// 真实通道的保存前校验；Mock 模式无需任何配置。
+  /// 保存前 / 发起分析前的配置校验；返回 null 表示可用，否则为可直接展示的中文原因。
   String? validate() {
-    if (isMock) return null;
     if (baseUrl.trim().isEmpty) return '请填写 API Base URL（可指向代理网关）';
     final uri = Uri.tryParse(baseUrl.trim());
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
       return 'Base URL 格式不正确，例如 https://api.openai.com/v1';
     }
-    if (apiKey.trim().isEmpty) return '请填写临时测试 API Key（仅保存在本机）';
+    if (apiKey.trim().isEmpty) return '请填写 API Key（保存在系统安全存储）';
     if (model.trim().isEmpty) return '请填写模型名称';
     if (RegExp(r'\s').hasMatch(model.trim())) {
       return '模型名称不能包含空格：只填写接口文档里的模型 ID，不要粘贴整条命令或参数';

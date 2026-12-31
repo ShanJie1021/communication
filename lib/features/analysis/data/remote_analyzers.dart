@@ -8,7 +8,6 @@ import 'ai_analyzer.dart';
 import 'analysis_parser.dart';
 import 'asr/asr_platform.dart';
 import 'asr/voxnexus_local_asr.dart';
-import 'mock_analyzer.dart';
 
 // -----------------------------------------------------------------------------
 // 公共工具
@@ -681,8 +680,6 @@ AiAnalyzer buildAnalyzer(
   CancelToken? cancelToken,
 }) {
   switch (config.channel) {
-    case AnalysisChannel.mock:
-      return const MockAiAnalyzer();
     case AnalysisChannel.twoStage:
       return OpenAiCompatibleAnalyzer(
         config,

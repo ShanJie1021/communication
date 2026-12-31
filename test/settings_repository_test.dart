@@ -32,9 +32,11 @@ void main() {
     await db.close();
   });
 
-  test('未保存过配置时返回默认 Mock 配置，不读不写安全存储', () async {
+  test('未保存过配置时返回默认两段式配置（地址 / 模型 / 密钥为空），不读不写安全存储', () async {
     final config = await repo.loadAiConfig();
-    expect(config.channel, AnalysisChannel.mock);
+    expect(config.channel, AnalysisChannel.twoStage);
+    expect(config.baseUrl, isEmpty);
+    expect(config.model, isEmpty);
     expect(config.apiKey, isEmpty);
     expect(secrets.values, isEmpty);
   });
@@ -115,7 +117,9 @@ void main() {
     expect(await db.getSetting('ai_config'), isNull);
     expect(secrets.values, isEmpty);
     final loaded = await repo.loadAiConfig();
-    expect(loaded.channel, AnalysisChannel.mock);
+    expect(loaded.channel, AnalysisChannel.twoStage);
+    expect(loaded.baseUrl, isEmpty);
+    expect(loaded.model, isEmpty);
     expect(loaded.apiKey, isEmpty);
   });
 

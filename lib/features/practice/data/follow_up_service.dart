@@ -28,7 +28,6 @@ String _geminiGenerateUrl(AiConfig config) {
 }
 
 String _providerOf(AiConfig config) {
-  if (config.isMock) return 'mock';
   if (config.channel == AnalysisChannel.direct &&
       config.provider == AiProvider.gemini) {
     return 'gemini';
@@ -62,13 +61,6 @@ class FollowUpChatClient {
     final turns = recentFollowUpTurns(history);
     if (turns.isEmpty || turns.last['role'] != FollowUpRole.user) {
       throw const AiAnalysisException('没有可发送的追问内容。');
-    }
-    if (_config.isMock) {
-      return FollowUpReply(
-        text: _mockReply(turns.last['content'] ?? ''),
-        modelName: 'mock-communication-coach',
-        provider: 'mock',
-      );
     }
     if (_config.channel == AnalysisChannel.direct &&
         _config.provider == AiProvider.gemini) {
@@ -159,12 +151,6 @@ class FollowUpChatClient {
       throw friendlyAiError(e, action: 'AI 回复');
     }
   }
-
-  String _mockReply(String question) {
-    final brief = clipPromptText(question, 60);
-    return '（Mock 演示回复）你问的是：“$brief”。当前处于 Mock 演示通道，没有调用真实大模型；'
-        '切换到“多模态直连”或“两段式 ASR + LLM”并填好配置后，我会结合本次复盘报告与转写稿继续回答。';
-  }
 }
 
 /// 追问对话编排：保存用户消息 → 组装报告上下文与历史 → 请求模型 → 保存回复。
@@ -180,6 +166,12 @@ class FollowUpService {
   static const Uuid _uuid = Uuid();
 
   static int _now() => DateTime.now().millisecondsSinceEpoch;
+
+  /// 生成严格大于上一条消息的毫秒时间戳，避免同毫秒的两条消息因 UUID 随机排序而颠倒。
+  static int _nextTimestamp(int lastTimestamp) {
+    final now = _now();
+    return now > lastTimestamp ? now : lastTimestamp + 1;
+  }
 
   /// 某个分析结果版本下的追问消息（按时间正序）。
   Stream<List<FollowUpMessageRow>> watchMessages(String resultId) =>
@@ -205,6 +197,7 @@ class FollowUpService {
         '单条追问最多 $kFollowUpQuestionMaxChars 字，请精简后再发送。',
       );
     }
+    final previous = await _db.getFollowUps(result.id);
     await _db.insertFollowUp(
       FollowUpMessagesCompanion.insert(
         id: _uuid.v4(),
@@ -212,7 +205,9 @@ class FollowUpService {
         resultId: result.id,
         role: FollowUpRole.user,
         content: content,
-        createdAt: _now(),
+        createdAt: _nextTimestamp(
+          previous.isEmpty ? 0 : previous.last.createdAt,
+        ),
       ),
     );
     await _generateReply(
@@ -249,6 +244,12 @@ class FollowUpService {
       throw const AiAnalysisException('没有待回复的追问。');
     }
     final config = await _settingsRepo.loadAiConfig();
+    final configError = config.validate();
+    if (configError != null) {
+      throw AiAnalysisException(
+        'AI 通道尚未配置完整：$configError。请到“设置 → AI 分析通道”完成配置后再追问。',
+      );
+    }
     final report = AnalysisResult.fromRow(result);
     final systemPrompt = buildFollowUpSystemPrompt(
       scenarioName: scenarioName,
@@ -279,7 +280,7 @@ class FollowUpService {
         role: FollowUpRole.assistant,
         content: reply.text,
         modelName: Value(reply.modelName),
-        createdAt: _now(),
+        createdAt: _nextTimestamp(history.last.createdAt),
       ),
     );
   }

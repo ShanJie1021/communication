@@ -280,6 +280,13 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       await _player.stop();
     } catch (_) {}
     if (!mounted) return;
+    final config = await ref.read(settingsRepositoryProvider).loadAiConfig();
+    if (!mounted) return;
+    final configError = config.validate();
+    if (configError != null) {
+      showAppToast(context, 'AI 通道尚未配置完整：$configError', error: true);
+      return;
+    }
     final cancel = CancelToken();
     _analyzeCancel = cancel;
     setState(() {
@@ -320,18 +327,23 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   }
 
   String _channelText(AiConfig config) {
+    final model = switch (config.channel) {
+      AnalysisChannel.direct => config.model.trim(),
+      AnalysisChannel.twoStage => config.effectiveTextModel.trim(),
+    };
+    final modelLabel = model.isEmpty ? '模型未填写' : model;
+    final asrLabel = config.asrSource == AsrSource.builtIn
+        ? '内置 VoxNexus'
+        : '${config.asrModel.trim().isEmpty ? '远程 ASR' : config.asrModel.trim()} 远程转写';
     return switch (config.channel) {
-      AnalysisChannel.mock => '当前通道：Mock 演示 · 无需 Key，离线生成结构完整的样例分析。',
       AnalysisChannel.direct =>
-        '当前通道：多模态直连 · ${config.provider.label} · ${config.model}',
-      AnalysisChannel.twoStage =>
-        '当前通道：两段式 · ${config.asrSource == AsrSource.builtIn ? '内置 VoxNexus' : '${config.asrModel} 远程转写'} → ${config.effectiveTextModel} 评估',
+        '当前通道：多模态直连 · ${config.provider.label} · $modelLabel',
+      AnalysisChannel.twoStage => '当前通道：两段式 · $asrLabel → $modelLabel 评估',
     };
   }
 
   IconData _channelIcon(AiConfig config) {
     return switch (config.channel) {
-      AnalysisChannel.mock => LucideIcons.flaskConical,
       AnalysisChannel.direct => LucideIcons.sparkles,
       AnalysisChannel.twoStage => LucideIcons.audioLines,
     };
@@ -382,6 +394,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     final samples = decodeStringList(scenario.samplePromptsJson);
     final rubric = RubricCodec.decode(scenario.rubricJson);
     final locked = _submitting;
+    final configError = config.validate();
     final purpose = _purpose;
     final purposeLocked = _sessionId != null;
 
@@ -600,6 +613,38 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                     ),
                   ],
                 ),
+                if (configError != null) ...[
+                  const AppGap(12),
+                  GlassWell(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    radius: 12,
+                    tint: AppPalette.warning,
+                    borderColor: AppPalette.warning.withValues(alpha: 0.22),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(
+                            LucideIcons.keyRound,
+                            size: 15,
+                            color: AppPalette.warning,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'AI 通道尚未配置完整：$configError。请点右上角“调整通道”到设置中填写，保存后即可开始。',
+                            style: AppText.caption.copyWith(
+                              color: AppPalette.inkSoft,
+                              height: 1.55,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (_submitError != null) ...[
                   const AppGap(12),
                   GlassWell(

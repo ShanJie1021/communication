@@ -2427,7 +2427,7 @@ class $AnalysisResultsTable extends AnalysisResults
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('mock'),
+    defaultValue: const Constant('openai'),
   );
   static const VerificationMeta _modelNameMeta = const VerificationMeta(
     'modelName',

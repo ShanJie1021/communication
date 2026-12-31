@@ -262,18 +262,6 @@ void main() {
     const system = '你是沟通教练。';
     final history = [_row(FollowUpRole.user, '第一处问题怎么改？')];
 
-    test('Mock 通道不发起请求，返回带演示标记的回复', () async {
-      final adapter = _FakeAdapter(200, const <String, dynamic>{});
-      final client = FollowUpChatClient(const AiConfig(), dio: _dio(adapter));
-      expect(client.provider, 'mock');
-      final reply = await client.reply(systemPrompt: system, history: history);
-      expect(reply.provider, 'mock');
-      expect(reply.modelName, 'mock-communication-coach');
-      expect(reply.text, contains('Mock 演示回复'));
-      expect(reply.text, contains('第一处问题怎么改'));
-      expect(adapter.requests, isEmpty);
-    });
-
     test('OpenAI 兼容两段式：使用文本模型、Bearer 鉴权与 system + 多轮历史', () async {
       final adapter = _FakeAdapter(200, {
         'choices': [
