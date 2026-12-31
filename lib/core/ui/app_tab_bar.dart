@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// 底部悬浮液态玻璃 TabBar：场景 / 复盘 / 设置。
+/// 底部悬浮液态玻璃 TabBar：场景 / 复盘 / 我的。
 Widget buildAppTabBar(
   BuildContext context,
   int currentIndex,
@@ -23,9 +23,9 @@ Widget buildAppTabBar(
         label: '复盘',
       ),
       GlassTab(
-        icon: Icon(LucideIcons.settings, size: 21),
-        activeIcon: Icon(LucideIcons.settings, size: 21),
-        label: '设置',
+        icon: Icon(LucideIcons.user, size: 21),
+        activeIcon: Icon(LucideIcons.user, size: 21),
+        label: '我的',
       ),
     ],
     selectedIndex: currentIndex,

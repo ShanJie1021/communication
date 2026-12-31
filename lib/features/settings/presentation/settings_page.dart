@@ -9,11 +9,10 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/home_shell.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_background.dart';
-import '../../../core/ui/app_tab_bar.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/inputs.dart';
@@ -122,19 +121,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       });
     });
 
-    final onSelectTab = TabSwitchScope.maybeOf(context)?.onSelect ?? (int _) {};
-
     return GlassScaffold(
       background: const AppBackground(),
       appBar: GlassAppBar(
         // 滚动后内容穿过标题栏时，显示库自带的磨砂遮罩与细分隔线，避免正文与标题重叠。
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        centerTitle: false,
+        leading: const AppBackButton(fallback: '/profile'),
         title: const Text('设置', style: AppText.navTitle),
       ),
-      bottomBar: buildAppTabBar(context, 2, onSelectTab),
       body: PageScroll(
         maxWidth: 840,
+        bottomPadding: 56,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
