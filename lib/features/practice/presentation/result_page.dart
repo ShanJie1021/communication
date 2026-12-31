@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -47,6 +50,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   bool _editorInitialized = false;
   bool _showPromptSnapshot = false;
   bool _reanalyzing = false;
+  CancelToken? _reanalyzeCancel;
   String? _reanalyzeError;
 
   @override
@@ -124,6 +128,12 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     setState(() {});
   }
 
+  void _cancelReanalyze() {
+    final cancel = _reanalyzeCancel;
+    if (cancel == null || cancel.isCancelled) return;
+    cancel.cancel('用户取消分析');
+  }
+
   Future<void> _runAnalyze({required bool override}) async {
     if (_reanalyzing) return;
     FocusScope.of(context).unfocus();
@@ -142,6 +152,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return;
       }
     }
+    final cancel = CancelToken();
+    _reanalyzeCancel = cancel;
     setState(() {
       _reanalyzing = true;
       _reanalyzeError = null;
@@ -154,6 +166,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
             override: override
                 ? AnalyzeOverride(promptTemplate: _promptController.text.trim())
                 : null,
+            cancelToken: cancel,
           );
       if (!mounted) return;
       setState(() {
@@ -177,6 +190,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
           _reanalyzeError = _friendlyError('$e');
         });
       }
+    } finally {
+      if (identical(_reanalyzeCancel, cancel)) _reanalyzeCancel = null;
     }
   }
 
@@ -333,6 +348,17 @@ class _ResultPageState extends ConsumerState<ResultPage> {
               loading: _reanalyzing,
               onTap: () => _runAnalyze(override: false),
             ),
+            if (_reanalyzing) ...[
+              const AppGap(10),
+              SecondaryButton(
+                label: '取消分析',
+                icon: LucideIcons.x,
+                expand: true,
+                compact: true,
+                foreground: AppPalette.danger,
+                onTap: _cancelReanalyze,
+              ),
+            ],
             const AppGap(12),
             SecondaryButton(
               label: '返回',
@@ -1275,6 +1301,17 @@ class _ResultPageState extends ConsumerState<ResultPage> {
               ),
             ],
           ),
+          if (_reanalyzing) ...[
+            const AppGap(8),
+            Center(
+              child: LinkButton(
+                label: '取消本次重析',
+                icon: LucideIcons.x,
+                color: AppPalette.danger,
+                onTap: _cancelReanalyze,
+              ),
+            ),
+          ],
         ],
       ),
     );

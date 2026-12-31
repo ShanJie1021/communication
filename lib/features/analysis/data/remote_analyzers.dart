@@ -27,20 +27,23 @@ Dio buildAiDio() {
 String _trimTrailingSlash(String value) =>
     value.trim().replaceFirst(RegExp(r'/+$'), '');
 
-bool _isRetryable(DioException e) {
+/// 是否值得自动重试一次：只重试“连接阶段失败”与“服务端临时错误”。
+///
+/// - 重试：HTTP 5xx / 429、连接失败、连接超时。
+/// - 不重试：发送超时 / 接收超时（说明请求已经等了很久，再自动重试只会让用户
+///   白等双倍时间，模型请求也可能已经计费）、4xx、用户主动取消。
+bool isRetryableAiError(DioException e) {
   final status = e.response?.statusCode;
   if (status != null) return status >= 500 || status == 429;
   return e.type == DioExceptionType.connectionError ||
-      e.type == DioExceptionType.connectionTimeout ||
-      e.type == DioExceptionType.sendTimeout ||
-      e.type == DioExceptionType.receiveTimeout;
+      e.type == DioExceptionType.connectionTimeout;
 }
 
 Future<String> _withOneRetry(Future<String> Function() call) async {
   try {
     return await call();
   } on DioException catch (e) {
-    if (!_isRetryable(e)) rethrow;
+    if (!isRetryableAiError(e)) rethrow;
     await Future<void>.delayed(const Duration(milliseconds: 900));
     return call();
   }
@@ -159,12 +162,19 @@ String _formatHint(String mime, String ext) {
 // -----------------------------------------------------------------------------
 
 class OpenAiCompatibleAnalyzer implements AiAnalyzer {
-  OpenAiCompatibleAnalyzer(this._config, {Dio? dio, this.twoStage = false})
-    : _dio = dio ?? buildAiDio();
+  OpenAiCompatibleAnalyzer(
+    this._config, {
+    Dio? dio,
+    this.twoStage = false,
+    this.cancelToken,
+  }) : _dio = dio ?? buildAiDio();
 
   final AiConfig _config;
   final Dio _dio;
   final bool twoStage;
+
+  /// 用户取消分析时触发；传入后本次请求的转写与对话调用都会随之中止。
+  final CancelToken? cancelToken;
 
   @override
   String get provider {
@@ -359,6 +369,7 @@ class OpenAiCompatibleAnalyzer implements AiAnalyzer {
         final response = await _dio.post<dynamic>(
           url,
           data: form,
+          cancelToken: cancelToken,
           options: Options(
             headers: {
               'Authorization': 'Bearer ${_config.effectiveAsrKey}',
@@ -438,6 +449,7 @@ class OpenAiCompatibleAnalyzer implements AiAnalyzer {
         final response = await _dio.post<dynamic>(
           url,
           data: jsonEncode(body),
+          cancelToken: cancelToken,
           options: Options(
             headers: headers,
             contentType: Headers.jsonContentType,
@@ -489,10 +501,14 @@ DioMediaType? _parseMediaType(String mime) {
 // -----------------------------------------------------------------------------
 
 class GeminiAnalyzer implements AiAnalyzer {
-  GeminiAnalyzer(this._config, {Dio? dio}) : _dio = dio ?? buildAiDio();
+  GeminiAnalyzer(this._config, {Dio? dio, this.cancelToken})
+    : _dio = dio ?? buildAiDio();
 
   final AiConfig _config;
   final Dio _dio;
+
+  /// 用户取消分析时触发；传入后本次请求随之中止。
+  final CancelToken? cancelToken;
 
   @override
   String get provider => 'gemini';
@@ -610,6 +626,7 @@ class GeminiAnalyzer implements AiAnalyzer {
       final response = await _dio.post<dynamic>(
         url,
         data: jsonEncode(body),
+        cancelToken: cancelToken,
         options: Options(
           headers: headers,
           contentType: Headers.jsonContentType,
@@ -658,16 +675,29 @@ String extractGeminiText(Object? data) {
 // 工厂：根据设置选择分析通道
 // -----------------------------------------------------------------------------
 
-AiAnalyzer buildAnalyzer(AiConfig config, {Dio? dio}) {
+AiAnalyzer buildAnalyzer(
+  AiConfig config, {
+  Dio? dio,
+  CancelToken? cancelToken,
+}) {
   switch (config.channel) {
     case AnalysisChannel.mock:
       return const MockAiAnalyzer();
     case AnalysisChannel.twoStage:
-      return OpenAiCompatibleAnalyzer(config, dio: dio, twoStage: true);
+      return OpenAiCompatibleAnalyzer(
+        config,
+        dio: dio,
+        twoStage: true,
+        cancelToken: cancelToken,
+      );
     case AnalysisChannel.direct:
       if (config.provider == AiProvider.gemini) {
-        return GeminiAnalyzer(config, dio: dio);
+        return GeminiAnalyzer(config, dio: dio, cancelToken: cancelToken);
       }
-      return OpenAiCompatibleAnalyzer(config, dio: dio);
+      return OpenAiCompatibleAnalyzer(
+        config,
+        dio: dio,
+        cancelToken: cancelToken,
+      );
   }
 }

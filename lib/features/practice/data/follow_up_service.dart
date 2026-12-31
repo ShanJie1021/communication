@@ -39,10 +39,14 @@ String _providerOf(AiConfig config) {
 
 /// 报告后追问的聊天客户端：复用当前 AI 配置，把报告上下文 + 多轮历史发给模型并取回纯文本回复。
 class FollowUpChatClient {
-  FollowUpChatClient(this._config, {Dio? dio}) : _dio = dio ?? buildAiDio();
+  FollowUpChatClient(this._config, {Dio? dio, this.cancelToken})
+    : _dio = dio ?? buildAiDio();
 
   final AiConfig _config;
   final Dio _dio;
+
+  /// 用户取消等待时触发；传入后本次回复请求随之中止。
+  final CancelToken? cancelToken;
 
   String get provider => _providerOf(_config);
 
@@ -90,6 +94,7 @@ class FollowUpChatClient {
       final response = await _dio.post<dynamic>(
         _chatCompletionsUrl(_config.baseUrl),
         data: jsonEncode(body),
+        cancelToken: cancelToken,
         options: Options(
           headers: {
             'Authorization': 'Bearer ${_config.apiKey.trim()}',
@@ -133,6 +138,7 @@ class FollowUpChatClient {
       final response = await _dio.post<dynamic>(
         _geminiGenerateUrl(_config),
         data: jsonEncode(body),
+        cancelToken: cancelToken,
         options: Options(
           headers: {
             'x-goog-api-key': _config.apiKey.trim(),
@@ -180,11 +186,15 @@ class FollowUpService {
       _db.watchFollowUps(resultId);
 
   /// 发送一条追问并等待模型回复。用户消息先落库，模型失败时保留消息并抛出异常（可重试）。
+  ///
+  /// 传入 [cancelToken] 时用户可取消等待：请求立即中止，已保存的用户追问保留，
+  /// 不写入 AI 回复，之后可用 [retry] 重新生成。
   Future<void> send({
     required PracticeSessionRow session,
     required String scenarioName,
     required AnalysisResultRow result,
     required String text,
+    CancelToken? cancelToken,
   }) async {
     final content = text.trim();
     if (content.isEmpty) {
@@ -209,6 +219,7 @@ class FollowUpService {
       session: session,
       scenarioName: scenarioName,
       result: result,
+      cancelToken: cancelToken,
     );
   }
 
@@ -217,11 +228,13 @@ class FollowUpService {
     required PracticeSessionRow session,
     required String scenarioName,
     required AnalysisResultRow result,
+    CancelToken? cancelToken,
   }) {
     return _generateReply(
       session: session,
       scenarioName: scenarioName,
       result: result,
+      cancelToken: cancelToken,
     );
   }
 
@@ -229,6 +242,7 @@ class FollowUpService {
     required PracticeSessionRow session,
     required String scenarioName,
     required AnalysisResultRow result,
+    CancelToken? cancelToken,
   }) async {
     final history = await _db.getFollowUps(result.id);
     if (history.isEmpty || history.last.role != FollowUpRole.user) {
@@ -243,11 +257,20 @@ class FollowUpService {
       customNote: session.customNote,
       report: report,
     );
-    final client = FollowUpChatClient(config, dio: dio);
-    final reply = await client.reply(
-      systemPrompt: systemPrompt,
-      history: history,
+    final client = FollowUpChatClient(
+      config,
+      dio: dio,
+      cancelToken: cancelToken,
     );
+    final FollowUpReply reply;
+    try {
+      reply = await client.reply(systemPrompt: systemPrompt, history: history);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const AiAnalysisException('已取消等待，你的追问已保存，可点「重试上一条」重新生成。');
+      }
+      rethrow;
+    }
     await _db.insertFollowUp(
       FollowUpMessagesCompanion.insert(
         id: _uuid.v4(),

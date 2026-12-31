@@ -79,9 +79,13 @@ class PracticeService {
   }
 
   /// 对指定 session 执行一次分析；成功写入新版本结果并设为 latest，失败写入 errorMessage 后抛出。
+  ///
+  /// 传入 [cancelToken] 时用户可在分析过程中取消：请求会立即中止，已保存的音频与
+  /// 会话保留，本次记为失败并给出「已取消」提示，之后可直接重试同一个会话。
   Future<AiAnalysisOutput> analyzeSession(
     String sessionId, {
     AnalyzeOverride? override,
+    CancelToken? cancelToken,
   }) async {
     final session = await _db.getSession(sessionId);
     if (session == null) {
@@ -136,7 +140,11 @@ class PracticeService {
         audioExt: ext,
       );
 
-      final analyzer = buildAnalyzer(config, dio: _dio);
+      final analyzer = buildAnalyzer(
+        config,
+        dio: _dio,
+        cancelToken: cancelToken,
+      );
       final output = await analyzer.analyze(request);
       final result = output.result;
       final resultId = _uuid.v4();
@@ -184,9 +192,12 @@ class PracticeService {
       });
       return output;
     } catch (e) {
-      final error = e is AiAnalysisException
-          ? e
-          : friendlyAiError(e, action: 'AI 分析');
+      final cancelled = cancelToken?.isCancelled ?? false;
+      final error = cancelled
+          ? const AiAnalysisException('已取消分析，音频与本次记录已保留，可稍后重试。')
+          : (e is AiAnalysisException
+                ? e
+                : friendlyAiError(e, action: 'AI 分析'));
       final hasResult = (await _db.getResults(sessionId)).isNotEmpty;
       final raw = error.detail?.trim() ?? '';
       final buffer = StringBuffer(error.message);

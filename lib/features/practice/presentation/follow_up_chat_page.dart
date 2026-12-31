@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -52,6 +53,7 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
   final ScrollController _scroll = ScrollController();
 
   bool _sending = false;
+  CancelToken? _sendCancel;
   bool _initialSent = false;
   String? _error;
   String _draft = '';
@@ -128,6 +130,12 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
     });
   }
 
+  void _cancelSend() {
+    final cancel = _sendCancel;
+    if (cancel == null || cancel.isCancelled) return;
+    cancel.cancel('用户取消等待');
+  }
+
   Future<void> _send({String? overrideText, bool retry = false}) async {
     if (_sending) return;
     final session = ref.read(sessionProvider(widget.sessionId)).value;
@@ -166,6 +174,8 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
       setState(() => _draft = '');
     }
     _inputFocus.unfocus();
+    final cancel = CancelToken();
+    _sendCancel = cancel;
     setState(() {
       _sending = true;
       _error = null;
@@ -178,6 +188,7 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
           session: session,
           scenarioName: scenarioName,
           result: selected,
+          cancelToken: cancel,
         );
       } else {
         await service.send(
@@ -185,6 +196,7 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
           scenarioName: scenarioName,
           result: selected,
           text: text,
+          cancelToken: cancel,
         );
       }
     } on AiAnalysisException catch (e) {
@@ -194,6 +206,7 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
       if (mounted) setState(() => _error = _friendlyError('$e'));
       _scrollToBottom();
     } finally {
+      if (identical(_sendCancel, cancel)) _sendCancel = null;
       if (mounted) setState(() => _sending = false);
     }
   }
@@ -591,6 +604,14 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                LinkButton(
+                  label: '取消等待',
+                  icon: LucideIcons.x,
+                  fontSize: 12.5,
+                  color: AppPalette.danger,
+                  onTap: _cancelSend,
+                ),
               ],
             ),
           ),
@@ -687,23 +708,20 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
                       const SizedBox(width: 10),
                       GlassIconButton(
                         icon: _sending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
+                            ? const Icon(LucideIcons.square, size: 15)
                             : const Icon(LucideIcons.arrowUp, size: 20),
-                        onPressed: canSend ? () => _send() : null,
+                        onPressed: _sending
+                            ? _cancelSend
+                            : (canSend ? () => _send() : null),
                         surfaceStyle: GlassSurfaceStyle.solid,
-                        color: canSend
-                            ? AppPalette.brandDeep
-                            : AppPalette.inkFaint.withValues(alpha: 0.35),
+                        color: _sending
+                            ? AppPalette.danger
+                            : (canSend
+                                  ? AppPalette.brandDeep
+                                  : AppPalette.inkFaint.withValues(alpha: 0.35)),
                         iconColor: Colors.white,
                         size: 48,
-                        semanticLabel: _sending ? 'AI 正在思考' : '发送追问',
+                        semanticLabel: _sending ? '取消等待 AI 回复' : '发送追问',
                       ),
                     ],
                   ),

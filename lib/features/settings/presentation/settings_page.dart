@@ -280,6 +280,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (next == AiProvider.gemini && _channel == AnalysisChannel.twoStage) {
         _channel = AnalysisChannel.direct;
       }
+      // 文本字段沿用默认值时上面的赋值会触发 _markDirty；手动改过地址 / 模型时
+      // 文本不会变化，需要在这里显式标记未保存。
+      _dirty = true;
     });
   }
 
@@ -309,6 +312,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _provider = AiProvider.openaiCompatible;
         switchedProvider = true;
       }
+      _dirty = true;
     });
     if (switchedProvider) {
       showAppToast(context, '两段式仅支持 OpenAI 兼容接口，已切换供应商', info: true);
@@ -561,7 +565,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return _hintBox(
         icon: LucideIcons.hardDrive,
         text:
-            '内置模型已就绪：使用 ${info.label}（assets/asr/voxnexus/${info.folder}/）。'
+            '内置模型已就绪：使用 ${info.label}（assets/asr/voxnexus/${info.folder}/，Powered by VoxNexus）。'
             '首次转写会在本机加载模型，可能需要数秒到十几秒，请耐心等待。',
         color: AppPalette.success,
       );
@@ -993,9 +997,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           const Divider(height: 22, color: AppPalette.line),
           _aboutRow('产品定位', '复盘 · 预训练'),
           const Divider(height: 22, color: AppPalette.line),
-          _aboutRow('版本', 'v1.1.0'),
+          _aboutRow('版本', 'v1.0.0'),
           const Divider(height: 22, color: AppPalette.line),
-          _aboutRow('当前阶段', '阶段 1–3 已实现'),
+          _aboutRow('数据存储', '仅保存在本机，可一键清空'),
+          const Divider(height: 22, color: AppPalette.line),
+          _aboutRow('内置语音转写', 'Powered by VoxNexus'),
           const AppGap(12),
           const Wrap(
             spacing: 6,
@@ -1005,12 +1011,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               TagPill(label: 'Android / iOS', icon: LucideIcons.badgeCheck),
               TagPill(label: '本地优先存储', icon: LucideIcons.hardDrive),
               TagPill(label: 'AI 可选 Mock', icon: LucideIcons.flaskConical),
-              TagPill(label: '阶段 4 真机回归待办', icon: LucideIcons.smartphone),
+              TagPill(label: '离线语音转写', icon: LucideIcons.mic),
             ],
           ),
           const AppGap(12),
           Text(
-            '沟通复盘是一款“复盘 · 预训练”工具：回放真实发生过的沟通，或为重要沟通提前预演，按场景考核维度获得结构化反馈。Android / iOS 工程配置已就绪，真机回归与原生的实时语音预训练属于阶段 4 待办。',
+            '沟通复盘是一款“复盘 · 预训练”工具：回放真实发生过的沟通，或为重要沟通提前预演，按场景考核维度获得结构化反馈。实时语音预训练为预留能力，将在后续版本接入。',
             style: AppText.caption.copyWith(height: 1.55),
           ),
         ],

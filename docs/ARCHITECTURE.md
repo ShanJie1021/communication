@@ -17,6 +17,7 @@
 > - **视觉规范（样式改版约定）**：玻璃只用于标题栏、底部导航、主操作按钮、分段控件、输入框等功能层，内容卡片/内嵌提示块（`SectionCard` 默认半径 24、`GlassWell` 中性白 0.55）保持中性；每屏着色主操作只保留一两个；`PrimaryButton` 默认 `brandDeep` 且无发光，`ChoicePill` / `SegmentedTabs` / `Slider` 的发光半径统一为 0；`TagPill` 默认中性墨色（底 8% / 描边 16%）；`CardHeader` 图标默认中性（ink 6% 底、36 尺寸、图标 18），仅显式传 `iconColor` 才着色；报告页维度数字与维度条统一用墨色与品牌蓝，语义色只留给分数、问题诊断与失败状态；字重用 `AppText`（display 32/w700、navTitle 17/w600、h2 20/w600、h3 16/w600、body 15/w400、caption 13/w400），禁用 w800 及以上；间距按 4px 节奏（卡片之间 16）；主按钮高 52（小号 44），所有可点控件触控高度 ≥ 44pt。
 - **页面宽度**：`PageScroll.maxWidth` 首页 1040、场景编辑 760–960、复盘记录与设置 840、报告 800（空态 640）、复盘页 760、实时语音 780，窄屏自动收缩。
 - **顶栏滚动遮罩**：全部 7 个页面的 `GlassAppBar` 显式设置 `surfaceStyle: GlassAppBarSurfaceStyle.fullBlur`——`ios26` 主题下 `.automatic` 解析为 `.transparent`，正文滚动时会与居中标题重叠。
+> - **网络重试与分析取消**：`isRetryableAiError`（`features/analysis/data/remote_analyzers.dart`）只对连接类错误（connectionError / connectionTimeout）与 HTTP 5xx / 429 重试一次，发送 / 接收超时与用户取消不再重试，避免 180 秒超时后再白等一轮；`OpenAiCompatibleAnalyzer` / `GeminiAnalyzer` / `buildAnalyzer` / `PracticeService.analyzeSession` 支持可选 `CancelToken`，练习页与报告页重析在请求进行中显示「取消分析」，取消后会话记为失败并写入「已取消分析，音频与本次记录已保留，可稍后重试。」，音频与记录保留，可直接重试（数据库结构不变，`schemaVersion` 仍为 3）。追问对话同样支持取消等待：`FollowUpChatClient` / `FollowUpService.send` / `retry` 接受可选 `CancelToken`，等待时思考气泡右侧提供「取消等待」、底部发送按钮临时变为停止键；取消后仅保留已落库的用户追问、不写入 AI 回复，并提示可点「重试上一条」补上回复。
 > - **页面骨架**：`GlassScaffold(extendBody: true)` + `PageScroll`；`PageScroll` 默认 `appBarInset: true`，顶部留出 `MediaQuery.padding.top + 44 + 12 + top`，避免首屏内容被 `GlassAppBar` 遮挡（若某页自定义 `toolbarHeight` 需同步）。
 > - **分析列表存储**：`encodeAnalysisList` 将纯字符串直接写入 JSON 数组；`decodeStringList` 兼容旧数据 / 模型偶发的 `{"text": ...}` 对象条目（依次取 `text/content/value/title`）。
 > - **实现落地与 v1.0 草案的差异**（源码为准）：领域模型为手写不可变类（未用 freezed / json_serializable），仅 Drift 使用 `build_runner`；历史记录页位于 `lib/features/practice/presentation/history_page.dart`（没有独立的 `lib/features/history/`）；场景编辑页前后端参数与组件以实际页面为准；验证记录见 `README.md`。
@@ -438,6 +439,7 @@ erDiagram
 | **网络请求** | `dio` | 拦截器、超时、重试、Multipart、取消令牌成熟 | 明文 `http://` 自建地址需配置平台例外，云端接口使用 HTTPS |
 | **不可变模型** | 手写不可变类（v1.0 曾计划 `freezed` + `json_serializable`，实际未引入） | 项目约定领域模型手写；只有 Drift 生成代码 | `build_runner` 仅用于 `app_database.g.dart` |
 | **基础工具** | `uuid`、`path_provider`、`path`、`intl` | 成熟基础库 | `path_provider` 仅在原生适配器中调用 |
+| **密钥安全存储** | `flutter_secure_storage`（当前 ^11.2.0） | API Key 不落 SQLite：Android 走 Keystore 包装的 AES-GCM（API 23+，工程 minSdk 24），iOS 走 Keychain；`SettingsRepository` 只把非敏感字段写入 `app_settings.ai_config`，旧版本遗留的明文密钥在首次读取时自动迁移并抹除 | 通过 `lib/core/platform/secret_store.dart` 的 `SecretStore` 抽象隔离，测试注入内存实现；安全存储不可用时回退读取 SQLite 旧值；「清空全部数据」同步删除密钥 |
 | **图表/波形** | 自绘 `CustomPainter`（`ScoreRing` 评分环）+ 轻量振幅柱 | 当前只有评分环与维度进度条，未引入图表库；录音实时波形消费 `record` 振幅流 | 控制重绘频率，保持帧率流畅 |
 | **图标** | `lucide_icons_flutter` | 线条简洁统一，适配液态玻璃风格 | 矢量图标按需引入 |
 | **内置语音识别** | `sherpa_onnx`（当前 2.0.4） | 官方 Flutter 插件，App 进程内运行 VoxNexus-ASR-zh-28M-v1 的 ONNX 导出，无需侧车；仅在 Android / iOS 进程内运行 | 支持 `offline/`（FP32 整段离线）、`offline-int8/`（INT8 整段离线）与 `int8/`（流式）三种导出，按此顺序选择；当前仓库已提交 `offline-int8/` 权重，会随构建打包；首次加载会把模型复制到应用支持目录 `asr_models/voxnexus/<folder>` 并初始化识别器 |
@@ -451,7 +453,7 @@ erDiagram
 2. **权限声明**：Android `android/app/src/main/AndroidManifest.xml` 已声明 `RECORD_AUDIO` 与 `INTERNET`；iOS `ios/Runner/Info.plist` 已添加 `NSMicrophoneUsageDescription`。真机首次录音需在系统弹窗中允许麦克风权限，拒绝后需到系统设置开启。
 3. **明文 HTTP**：Android 9+ 默认禁止明文 HTTP，iOS ATS 也会拦截；Base URL 指向本机侧车或自建 HTTP 服务时，需要配置 `usesCleartextTraffic` / network security config 或 ATS 例外，或改用 HTTPS。工程已在 Android 端配置 `res/xml/network_security_config.xml`（经 `AndroidManifest.xml` 的 `android:networkSecurityConfig` 引用），仅对 `127.0.0.1` / `localhost` 放行明文，用于 just_audio 本地代理的试听与时长探测；这不会放行局域网或公网 HTTP 地址。
 4. **Shader 与玻璃层性能**：液态玻璃依赖 Fragment Shader，只在功能层使用玻璃；长列表中避免逐项叠加复杂玻璃折射层，优先使用 `AdaptiveLiquidGlassLayer` 等推荐包裹方式。
-5. **构建环境**：Android 需要 Android SDK 与 JDK 17+（本机使用 JDK 21；默认的 JDK 8 无法运行当前 AGP / Gradle）；iOS 需要 macOS + Xcode（最低 iOS 15.0）并配置签名团队。`android/gradle.properties` 关闭了 Kotlin 增量编译（`kotlin.incremental=false`），避免 Windows 上偶发 `Could not close incremental caches` 导致构建失败。当前开发机为 Windows：Android debug APK 已构建并在 MuMu 模拟器（Android 15 / API 35，x86_64）上验证；iOS 未构建，实体真机回归属于阶段 4。
+5. **构建环境**：Android 需要 Android SDK 与 JDK 17+（本机使用 JDK 21；默认的 JDK 8 无法运行当前 AGP / Gradle）；iOS 需要 macOS + Xcode（最低 iOS 15.0）并配置签名团队。`android/gradle.properties` 关闭了 Kotlin 增量编译（`kotlin.incremental=false`），避免 Windows 上偶发 `Could not close incremental caches` 导致构建失败。当前开发机为 Windows：Android debug APK 已构建并在 MuMu 模拟器（Android 15 / API 35，x86_64）上验证；iOS 未构建，实体真机回归属于阶段 4。Android release 签名：`android/app/build.gradle.kts` 在存在 `android/key.properties`（`keyAlias` / `keyPassword` / `storePassword` / `storeFile`）时自动启用正式签名配置，缺失时回退 debug 签名（仅本地验证，不可上架）；`key.properties` 与 `*.jks` / `*.keystore` 已在 `android/.gitignore` 中忽略。
 
 ---
 

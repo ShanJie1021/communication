@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -63,6 +64,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   bool _paused = false;
   bool _picking = false;
   bool _submitting = false;
+  CancelToken? _analyzeCancel;
   int _elapsedMs = 0;
   List<double> _levels = List<double>.filled(_kLevelCount, 0);
   String? _submitError;
@@ -260,6 +262,12 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     }
   }
 
+  void _cancelAnalyze() {
+    final cancel = _analyzeCancel;
+    if (cancel == null || cancel.isCancelled) return;
+    cancel.cancel('用户取消分析');
+  }
+
   Future<void> _analyze() async {
     if (_submitting || _asset == null || _recording) return;
     final scenario = ref.read(scenarioByIdProvider(widget.scenarioId)).value;
@@ -272,6 +280,8 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       await _player.stop();
     } catch (_) {}
     if (!mounted) return;
+    final cancel = CancelToken();
+    _analyzeCancel = cancel;
     setState(() {
       _submitting = true;
       _submitError = null;
@@ -296,7 +306,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           customNote: _note.text,
         );
       }
-      await service.analyzeSession(sessionId);
+      await service.analyzeSession(sessionId, cancelToken: cancel);
       if (!mounted) return;
       context.pushReplacement('/sessions/$sessionId');
     } on AiAnalysisException catch (e) {
@@ -304,6 +314,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     } catch (e) {
       if (mounted) setState(() => _submitError = '分析失败：$e');
     } finally {
+      if (identical(_analyzeCancel, cancel)) _analyzeCancel = null;
       if (mounted) setState(() => _submitting = false);
     }
   }
@@ -649,6 +660,17 @@ class _PracticePageState extends ConsumerState<PracticePage> {
                   enabled: _asset != null && !_recording && !_busyCapture,
                   onTap: _analyze,
                 ),
+                if (locked) ...[
+                  const AppGap(10),
+                  SecondaryButton(
+                    label: '取消分析',
+                    icon: LucideIcons.x,
+                    expand: true,
+                    compact: true,
+                    foreground: AppPalette.danger,
+                    onTap: _cancelAnalyze,
+                  ),
+                ],
                 const AppGap(8),
                 Text(
                   locked
