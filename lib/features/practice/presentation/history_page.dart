@@ -10,7 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/app_tab_bar.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/page.dart';
-import '../../../core/ui/page_header.dart';
+import '../../../core/ui/tab_page_scaffold.dart';
 import '../../../core/ui/pills.dart';
 import '../../../core/ui/scenario_visuals.dart';
 import '../../../core/ui/section_card.dart';
@@ -94,9 +94,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       }
     }
 
-    return LargeTitleScaffold(
-      title: '复盘记录',
-      subtitle: '回看每一次复盘与预训练的结果',
+    return TabPageScaffold(
       bottomBar: buildAppTabBar(context, 1, onSelectTab),
       children: [
         SectionCard(

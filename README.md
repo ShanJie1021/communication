@@ -14,9 +14,9 @@
 
 - **Apple 液态玻璃**：`GlassThemeData.ios26()` 主题；玻璃只用在标题栏、底部导航、主操作按钮、分段控件与输入框这类功能层，内容卡片保持中性白底、不透明优先，文字对比度不受背景影响。
 - **安静的色彩系统**：`AppBackground` 为近中性的浅灰纵向渐变（`#F8F8FA → #F2F2F7 → #EAEAF0`），不使用彩色光斑、渐变或发光；全应用只有一个强调色（品牌蓝 `brand #0A84FF` 仅作填充与图标，`brandDeep #0060DF` 用于文字与实心按钮），每屏着色主操作不超过一两个。场景主题色只保留在场景图标底与场景卡片小图标上；成功 / 警告 / 危险 / 提示使用可访问的深色语义值，仅用于分数、问题诊断与失败记录。
-- **排版**：`AppText` 定义全套字号与字重（页面大标题 30 / w700 + 14 号副标题 `pageTitle`/`pageSubtitle`，导航栏标题 17 / w600，展示标题 32 / w700，正文 15 / w400，说明 13 / w400），不使用 w800 及以上字重；统一 4px 间距节奏，按钮与可点控件触控高度 ≥ 44pt，卡片圆角 24。
+- **排版**：`AppText` 定义全套字号与字重（导航栏标题 17 / w600，展示标题 32 / w700，正文 15 / w400，说明 13 / w400），不使用 w800 及以上字重；统一 4px 间距节奏，按钮与可点控件触控高度 ≥ 44pt，卡片圆角 24。
 - **优先复用 `liquid_glass_widgets` 现成组件**，共享层只做薄封装：`SectionCard` → `GlassContainer`（超椭圆大圆角），`PrimaryButton` / `SecondaryButton` → `GlassButton.custom`，`AppTextField` → `GlassTextField` / `GlassTextArea`，`SegmentedTabs` → `GlassSegmentedControl`，`ChoicePill` → `GlassToggle.button`，`StatTile` / `AudioPlayerBar` / 底部导航分别使用库的进度指示、按钮与 `GlassTabBar.bottom`。
-- **顶部标题栏**：三个底部 Tab 页（场景 / 复盘 / 我的）统一使用 `LargeTitleScaffold`——静止时导航栏透明、只保留右上角操作，页面大标题直接排在内容顶部（带一句副标题）；页面上滑超过 48 逻辑像素后，导航栏中央渐显紧凑标题并出现磨砂底与细分隔线。其余全屏子页使用 `GlassAppBar` + 玻璃返回按钮 `AppBackButton`（有上一页就返回，直接打开时回到兜底路由），标题居中。所有 `GlassAppBar` 显式使用 `surfaceStyle: GlassAppBarSurfaceStyle.fullBlur`，避免正文滚动时与标题重叠。
+- **顶部区域**：三个底部 Tab 页（场景 / 复盘 / 我的）不设顶部标题栏，也不显示页头文字——内容通过 `TabPageScaffold` 直接从状态栏下方开始，只在底部保留悬浮 TabBar，并显式声明深色状态栏图标；页面上滑时由 `GlassScaffold` 的边缘渐隐承接正文。其余全屏子页使用 `GlassAppBar` + 玻璃返回按钮 `AppBackButton`（有上一页就返回，直接打开时回到兜底路由），标题居中。所有 `GlassAppBar` 显式使用 `surfaceStyle: GlassAppBarSurfaceStyle.fullBlur`，避免正文滚动时与标题重叠。
 - 小型展示标签 `TagPill` 为普通浅底描边胶囊（库的 `GlassChip` 在 1.35 已弃用，且在窄 `Wrap` 中会把文字截成省略号）；可点击筛选/选择统一用 `ChoicePill`。
 - 文字统一走透明 `Material` builder 承接主题，避免默认样式产生黄色下划线；应用显式声明 `zh_CN` 本地化。
 
@@ -73,7 +73,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
-| `/scenarios` | 场景（底部 Tab 1） | 首页：大标题「沟通复盘」+ 定位副标题、一句话说明、统计、场景卡片、卡片菜单（编辑 / 复制 / 恢复官方默认 / 归档）、底部「已归档场景」 |
+| `/scenarios` | 场景（底部 Tab 1） | 首页：无顶部标题栏；一句话说明、统计、场景卡片（含「新建场景」入口）、卡片菜单（编辑 / 复制 / 恢复官方默认 / 归档）、底部「已归档场景」 |
 | `/history` | 复盘（底部 Tab 2） | 统计、搜索、场景筛选、按日期分组的记录卡片（查看报告 / 删除记录） |
 | `/profile` | 我的（底部 Tab 3） | 未登录占位（头像、「游客模式」标签、登录 / 注册入口）、常用功能列表（复盘记录、设置、帮助与反馈、关于）、版本与本地存储提示 |
 | `/settings` | 设置（全屏） | 从「我的 → 设置」或复盘页「调整通道」进入，带返回键；AI 配置、场景包、实时语音预训练、数据与隐私、关于 |
@@ -254,7 +254,7 @@ docs/ARCHITECTURE.md      架构与需求文档
 ## 测试与已验证范围
 
 - `dart analyze lib` / `dart analyze test`：No issues found（含已弃用 API 检查）。
-- `flutter test`：91 个用例全部通过（其中 3 个为登录 / 注册 / 我的页面冒烟用例，1 个为大标题页静止 / 上滑后导航栏标题渐显用例，12 个为报告后 AI 追问对话；7 个为设置仓库的安全存储用例——密钥只进安全存储 / SQLite 无明文、`watchAiConfig` 合并密钥、旧明文迁移并抹除、空密钥与恢复默认清理、安全存储失败回退；5 个网络重试 / 取消行为用例与 10 个基于内存 Drift 的 `PracticeService` / `FollowUpService` 编排集成用例——建会话、真实通道分析（假 HTTP 适配器）与多版本、未配置拦截、音频缺失失败留痕、重析失败保留旧版、取消分析、级联删除、启动清理残留 `analyzing`、追问落库与拦截、追问取消等待后重试、连续追问时间戳严格递增；其余覆盖内置模型探测（offline 优先、offline-int8 次之、仅 int8 回落流式导出、文件不齐不可用）与本地转写引擎的错误分支、WAV 解析与重采样、场景模型与 Rubric 编解码、`decodeStringList` 对纯字符串与旧对象条目的兼容、`encodeAnalysisList` 往返、Prompt 拼装与占位符校验、AI 配置校验与供应商占位示例、分析 JSON 解析与兜底、远程分析器请求构造与错误映射、基础组件与导航冒烟）。
+- `flutter test`：90 个用例全部通过（其中 3 个为登录 / 注册 / 我的页面冒烟用例，12 个为报告后 AI 追问对话；7 个为设置仓库的安全存储用例——密钥只进安全存储 / SQLite 无明文、`watchAiConfig` 合并密钥、旧明文迁移并抹除、空密钥与恢复默认清理、安全存储失败回退；5 个网络重试 / 取消行为用例与 10 个基于内存 Drift 的 `PracticeService` / `FollowUpService` 编排集成用例——建会话、真实通道分析（假 HTTP 适配器）与多版本、未配置拦截、音频缺失失败留痕、重析失败保留旧版、取消分析、级联删除、启动清理残留 `analyzing`、追问落库与拦截、追问取消等待后重试、连续追问时间戳严格递增；其余覆盖内置模型探测（offline 优先、offline-int8 次之、仅 int8 回落流式导出、文件不齐不可用）与本地转写引擎的错误分支、WAV 解析与重采样、场景模型与 Rubric 编解码、`decodeStringList` 对纯字符串与旧对象条目的兼容、`encodeAnalysisList` 往返、Prompt 拼装与占位符校验、AI 配置校验与供应商占位示例、分析 JSON 解析与兜底、远程分析器请求构造与错误映射、基础组件与导航冒烟）。
 - 去除 H5 后已确认 `lib/`、`test/`、`pubspec.yaml`、`tool/` 中不再包含 Web 条件导出、`package:web`、`dart:js_interop`、`kIsWeb`、`DriftWebOptions`、`web/` 目录与 `tool/serve_web.py`；`flutter pub get` 正常解析。
 - **H5 移除前的浏览器实测（历史验证，仅作参考）**：液态玻璃改版后的首页、设置页、复盘 / 预训练页、报告页、复盘记录页、场景编辑页与实时语音占位页的布局、磨砂标题栏与交互，以及 AI 通道切换与保存校验、场景包导出 / 导入、录音 → 分析 → 多版本切换、仅清理音频、清空全部数据、内置 ASR 设置页状态与保存拦截等流程，均是在已移除的 Web 运行时上完成的。这些结果只能说明共享的界面与业务逻辑代码在当时行为正确，不代表 Android / iOS 真机表现。
 - **已放入的 `offline-int8/` 权重冒烟验证（Python sherpa-onnx 2.0.4）**：在 Windows 上用官方 README 相同的 `OfflineRecognizer.from_transducer` 参数（`modified_beam_search`、`max_active_paths=4`、`blank_penalty=0.6`）加载 `assets/asr/voxnexus/offline-int8/` 的四个文件，模型加载约 3.19 秒；对系统中文语音合成（Microsoft Huihui，16 kHz 单声道 16-bit PCM）的 9.60 秒测试语音解码约 0.45 秒，识别结果与原文一致（仅中文逗号变为半角）。这只说明模型文件可被 sherpa-onnx 离线识别器正确加载与解码，不代表 Flutter 原生端已在真机验证。- **Android 模拟器实测（MuMu 模拟器，Android 15 / API 35，x86_64，debug 构建）**：用 `flutter build apk --debug --target-platform android-x64` 构建并安装到模拟器（需 JDK 17+，本机用 JDK 21，以及 Android SDK：platform 35/36、build-tools 36.0.0、NDK 28.2）。已验证：首页、设置页、复盘 / 预训练页正常渲染；设置页在两段式下显示「内置模型已就绪：使用 offline-int8 整段离线导出」；上传 9.6 秒 WAV 后预览稳定显示「已上传音频 · WAV · 0:10 · 299.9 KB」，试听进度从 0:00 正常推进到 0:05 且无报错；用占位 Key 触发两段式分析时，四个模型文件被复制到应用私有目录 `files/asr_models/voxnexus/offline-int8/`，随后报错为第二段 LLM 的「AI 分析失败：请求超时」（没有真实密钥时的预期结果），而不是「内置语音转写失败」或「语音转写结果为空」，说明第一段内置转写在 x86_64 模拟器上实际完成。期间发现并修复了一个真实 Android 问题：just_audio 的 `StreamAudioSource` 通过 `http://127.0.0.1:<port>` 本地代理提供内存音频字节，被 Android 9+ 的明文 HTTP 策略拦截，导致上传后时长探测返回 0 并报「无法解析该音频文件」、试听也会失败；现在通过只放行回环地址的 `network_security_config.xml` 解决。

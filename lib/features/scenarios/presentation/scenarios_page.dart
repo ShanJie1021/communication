@@ -11,7 +11,7 @@ import '../../../core/ui/app_tab_bar.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/page.dart';
-import '../../../core/ui/page_header.dart';
+import '../../../core/ui/tab_page_scaffold.dart';
 import '../../../core/ui/pills.dart';
 import '../../../core/ui/scenario_visuals.dart';
 import '../../../core/ui/section_card.dart';
@@ -111,22 +111,9 @@ class _ScenariosPageState extends ConsumerState<ScenariosPage> {
     }
     final coveredScenarios = practiceCounts.keys.length;
 
-    return LargeTitleScaffold(
-      title: '沟通复盘',
-      subtitle: '复盘每一次关键沟通，预训练下一场重要对话',
+    return TabPageScaffold(
       maxWidth: 1040,
       bottomBar: buildAppTabBar(context, 0, onSelectTab),
-      actions: [
-        GlassIconButton(
-          icon: const Icon(LucideIcons.plus, size: 20),
-          onPressed: () => context.push('/scenarios/new'),
-          surfaceStyle: GlassSurfaceStyle.solid,
-          color: Colors.white.withValues(alpha: 0.72),
-          iconColor: AppPalette.brand,
-          semanticLabel: '新建场景',
-        ),
-        const SizedBox(width: 4),
-      ],
       children: [
         const _PageIntro(),
         const AppGap(16),

@@ -8,7 +8,7 @@ import '../../../core/ui/app_tab_bar.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/page.dart';
-import '../../../core/ui/page_header.dart';
+import '../../../core/ui/tab_page_scaffold.dart';
 import '../../../core/ui/pills.dart';
 import '../../../core/ui/section_card.dart';
 
@@ -30,9 +30,7 @@ class ProfilePage extends StatelessWidget {
           }
         };
 
-    return LargeTitleScaffold(
-      title: '我的',
-      subtitle: '账号、偏好与本地数据',
+    return TabPageScaffold(
       bottomBar: buildAppTabBar(context, 2, switchTab),
       children: [
         _buildProfileHeader(context),
