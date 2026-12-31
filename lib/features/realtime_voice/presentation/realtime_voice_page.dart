@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_background.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
@@ -100,6 +101,7 @@ class _RealtimeVoicePageState extends ConsumerState<RealtimeVoicePage> {
       background: const AppBackground(),
       appBar: const GlassAppBar(
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        leading: AppBackButton(fallback: '/settings'),
         title: Text('实时语音预训练', style: AppText.navTitle),
       ),
       body: PageScroll(

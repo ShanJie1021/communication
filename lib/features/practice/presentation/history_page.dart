@@ -7,10 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/home_shell.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/ui/app_background.dart';
 import '../../../core/ui/app_tab_bar.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/page.dart';
+import '../../../core/ui/page_header.dart';
 import '../../../core/ui/pills.dart';
 import '../../../core/ui/scenario_visuals.dart';
 import '../../../core/ui/section_card.dart';
@@ -94,127 +94,114 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       }
     }
 
-    return GlassScaffold(
-      background: const AppBackground(),
-      appBar: GlassAppBar(
-        // 滚动后内容穿过标题栏时，显示库自带的磨砂遮罩与细分隔线，避免正文与标题重叠。
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        centerTitle: false,
-        title: const Text('复盘记录', style: AppText.navTitle),
-      ),
+    return LargeTitleScaffold(
+      title: '复盘记录',
+      subtitle: '回看每一次复盘与预训练的结果',
       bottomBar: buildAppTabBar(context, 1, onSelectTab),
-      body: PageScroll(
-        maxWidth: 840,
-        top: 8,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionCard(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: StatTile(value: '${sessions.length}', label: '全部记录'),
-                  ),
-                  Container(width: 1, height: 36, color: AppPalette.line),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: StatTile(
-                      value: '$weekCount',
-                      label: '近 7 天',
-                      color: AppPalette.brandDeep,
-                    ),
-                  ),
-                  Container(width: 1, height: 36, color: AppPalette.line),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: StatTile(value: '$completedCount', label: '已出报告'),
-                  ),
-                ],
+      children: [
+        SectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: StatTile(value: '${sessions.length}', label: '全部记录'),
               ),
-            ),
-            const AppGap(16),
-            GlassSearchBar(
-              controller: _query,
-              placeholder: '搜索题目、备注或场景名称',
-              onChanged: (_) => setState(() {}),
-              height: 48,
-              textStyle: AppText.body,
-              placeholderStyle: AppText.bodySoft.copyWith(
-                color: AppPalette.inkFaint,
-              ),
-              searchIconColor: AppPalette.inkFaint,
-              clearIconColor: AppPalette.inkFaint,
-            ),
-            if (sceneIdsWithSessions.length > 1) ...[
-              const AppGap(12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoicePill(
-                        label: '全部场景',
-                        icon: LucideIcons.layoutGrid,
-                        selected: _scenarioFilter == null,
-                        onTap: () => setState(() => _scenarioFilter = null),
-                      ),
-                    ),
-                    for (final id in sceneIdsWithSessions)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoicePill(
-                          label: scenarioMap[id]!.name,
-                          icon: scenarioIcon(scenarioMap[id]!.iconKey),
-                          selected: _scenarioFilter == id,
-                          onTap: () => setState(
-                            () => _scenarioFilter = _scenarioFilter == id
-                                ? null
-                                : id,
-                          ),
-                        ),
-                      ),
-                  ],
+              Container(width: 1, height: 36, color: AppPalette.line),
+              const SizedBox(width: 14),
+              Expanded(
+                child: StatTile(
+                  value: '$weekCount',
+                  label: '近 7 天',
+                  color: AppPalette.brandDeep,
                 ),
+              ),
+              Container(width: 1, height: 36, color: AppPalette.line),
+              const SizedBox(width: 14),
+              Expanded(
+                child: StatTile(value: '$completedCount', label: '已出报告'),
               ),
             ],
-            const AppGap(20),
-            if (sessionsAsync.hasError)
-              ErrorView(
-                message: '记录加载失败：${sessionsAsync.error}',
-                onRetry: () => ref.invalidate(sessionsProvider),
-              )
-            else if (!sessionsAsync.hasValue)
-              const LoadingView(message: '正在读取记录…')
-            else if (sessions.isEmpty)
-              SectionCard(
-                child: EmptyView(
-                  icon: LucideIcons.history,
-                  title: '还没有复盘或预训练记录',
-                  message: '去场景页选一个场景：回放一段真实沟通做复盘，或为重要沟通做一次预训练。',
-                  actionLabel: '去选场景',
-                  onAction: () => onSelectTab(0),
-                ),
-              )
-            else if (filtered.isEmpty)
-              SectionCard(
-                child: EmptyView(
-                  icon: LucideIcons.search,
-                  title: '没有匹配的记录',
-                  message: '换个关键词，或清除场景筛选再试试。',
-                  actionLabel: '清除筛选',
-                  onAction: () => setState(() {
-                    _scenarioFilter = null;
-                    _query.clear();
-                  }),
-                ),
-              )
-            else
-              ..._buildGroupedList(filtered, scenarioMap),
-          ],
+          ),
         ),
-      ),
+        const AppGap(16),
+        GlassSearchBar(
+          controller: _query,
+          placeholder: '搜索题目、备注或场景名称',
+          onChanged: (_) => setState(() {}),
+          height: 48,
+          textStyle: AppText.body,
+          placeholderStyle: AppText.bodySoft.copyWith(
+            color: AppPalette.inkFaint,
+          ),
+          searchIconColor: AppPalette.inkFaint,
+          clearIconColor: AppPalette.inkFaint,
+        ),
+        if (sceneIdsWithSessions.length > 1) ...[
+          const AppGap(12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoicePill(
+                    label: '全部场景',
+                    icon: LucideIcons.layoutGrid,
+                    selected: _scenarioFilter == null,
+                    onTap: () => setState(() => _scenarioFilter = null),
+                  ),
+                ),
+                for (final id in sceneIdsWithSessions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoicePill(
+                      label: scenarioMap[id]!.name,
+                      icon: scenarioIcon(scenarioMap[id]!.iconKey),
+                      selected: _scenarioFilter == id,
+                      onTap: () => setState(
+                        () =>
+                            _scenarioFilter = _scenarioFilter == id ? null : id,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const AppGap(20),
+        if (sessionsAsync.hasError)
+          ErrorView(
+            message: '记录加载失败：${sessionsAsync.error}',
+            onRetry: () => ref.invalidate(sessionsProvider),
+          )
+        else if (!sessionsAsync.hasValue)
+          const LoadingView(message: '正在读取记录…')
+        else if (sessions.isEmpty)
+          SectionCard(
+            child: EmptyView(
+              icon: LucideIcons.history,
+              title: '还没有复盘或预训练记录',
+              message: '去场景页选一个场景：回放一段真实沟通做复盘，或为重要沟通做一次预训练。',
+              actionLabel: '去选场景',
+              onAction: () => onSelectTab(0),
+            ),
+          )
+        else if (filtered.isEmpty)
+          SectionCard(
+            child: EmptyView(
+              icon: LucideIcons.search,
+              title: '没有匹配的记录',
+              message: '换个关键词，或清除场景筛选再试试。',
+              actionLabel: '清除筛选',
+              onAction: () => setState(() {
+                _scenarioFilter = null;
+                _query.clear();
+              }),
+            ),
+          )
+        else
+          ..._buildGroupedList(filtered, scenarioMap),
+      ],
     );
   }
 

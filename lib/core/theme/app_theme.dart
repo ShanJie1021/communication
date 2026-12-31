@@ -58,6 +58,23 @@ class AppText {
     letterSpacing: -0.1,
   );
 
+  /// 页面大标题（Tab 页顶部，直接排在内容里）：比导航栏标题更重、更有层级。
+  static const TextStyle pageTitle = TextStyle(
+    fontSize: 30,
+    fontWeight: FontWeight.w700,
+    height: 1.2,
+    color: AppPalette.ink,
+    letterSpacing: -0.5,
+  );
+
+  /// 大标题下方的一句话说明。
+  static const TextStyle pageSubtitle = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+    color: AppPalette.inkFaint,
+  );
+
   static const TextStyle h2 = TextStyle(
     fontSize: 20,
     fontWeight: FontWeight.w600,

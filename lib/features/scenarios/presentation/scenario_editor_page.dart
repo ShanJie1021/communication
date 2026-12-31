@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/prompt/prompt_composer.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_background.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
@@ -102,6 +103,7 @@ class _ScenarioEditorPageState extends ConsumerState<ScenarioEditorPage> {
       appBar: GlassAppBar(
         // 滚动后内容穿过标题栏时，显示库自带的磨砂遮罩与细分隔线，避免正文与标题重叠。
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        leading: const AppBackButton(fallback: '/scenarios'),
         title: Text(_isEditing ? '编辑场景' : '新建场景', style: AppText.navTitle),
         actions: [
           if (!_loading && !_loadFailed)

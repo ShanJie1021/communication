@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/platform/bytes_audio_player.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_background.dart';
 import '../../../core/ui/audio_player_bar.dart';
 import '../../../core/ui/buttons.dart';
@@ -359,6 +360,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
       appBar: GlassAppBar(
         // 滚动后内容穿过标题栏时，显示库自带的磨砂遮罩与细分隔线，避免正文与标题重叠。
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        leading: const AppBackButton(fallback: '/scenarios'),
         title: const Text('复盘 / 预训练', style: AppText.navTitle),
       ),
       body: scenarioAsync.when(

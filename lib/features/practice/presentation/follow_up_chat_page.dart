@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_background.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
@@ -248,9 +249,8 @@ class _FollowUpChatPageState extends ConsumerState<FollowUpChatPage> {
       resizeToAvoidBottomInset: true,
       appBar: GlassAppBar(
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        leading: GlassIconButton(
-          icon: const Icon(LucideIcons.arrowLeft, size: 20),
-          onPressed: _goBack,
+        leading: AppBackButton(
+          fallback: '/sessions/${widget.sessionId}',
           semanticLabel: '返回报告',
         ),
         title: Text('和 AI 继续聊', style: AppText.navTitle),
