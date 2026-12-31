@@ -115,8 +115,6 @@ class _ScenariosPageState extends ConsumerState<ScenariosPage> {
       maxWidth: 1040,
       bottomBar: buildAppTabBar(context, 0, onSelectTab),
       children: [
-        const _PageIntro(),
-        const AppGap(16),
         SectionCard(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Row(
@@ -347,28 +345,6 @@ class _StatDivider extends StatelessWidget {
       height: 36,
       margin: const EdgeInsets.symmetric(horizontal: 14),
       color: AppPalette.line,
-    );
-  }
-}
-
-/// 大标题下方的一句说明：复盘 / 预训练分别做什么（不包卡片）。
-class _PageIntro extends StatelessWidget {
-  const _PageIntro();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Text(
-            '复盘：回放一段真实发生过的沟通，AI 按考核维度帮你拆解得失、提炼可复用的说法。预训练：在重要沟通开始前先预演一遍，带着反馈上场。',
-            style: AppText.bodySoft,
-          ),
-        ),
-      ),
     );
   }
 }
