@@ -1,0 +1,14 @@
+Source: ModelScope mirror hedonist/VoxNexus-ASR-zh-28M-v1
+URL: https://modelscope.cn/models/hedonist/VoxNexus-ASR-zh-28M-v1
+Upstream: https://modelscope.cn/models/voxnexusai/VoxNexus-ASR-zh-28M-v1 and https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1
+Mirror revision: 99550627df0e9ec343914bf922612a6c3043180e
+Export: offline-int8/ (full-context dynamic INT8 ONNX, for sherpa-onnx OfflineRecognizer)
+License: VoxNexus ASR Community License 1.0 (see LICENSE and NOTICE in this directory)
+Note: SHA-256 below matches the mirror manifest; upstream repositories require login and license acceptance, so hashes could not be cross-checked against the upstream copy.
+SHA-256:
+457f110aefb9407e724a49e77b3a349bcafbe2ceb0a05c9a591949275cdabf4f  encoder.onnx
+51649c6b641bba7da262cebd2dff269ed689d5d625edf3ce1f595963e82328ed  decoder.onnx
+aec310e8b7de8d6b4ec45983f02db729da08d5dda75343c9ed79e4efea399683  joiner.onnx
+f1bb5cff96ac160fbe823b2d55875d8c4f412103a5213ea8731546a2e95724a3  tokens.txt
+bfb82ba15498d92223ee4503e5a1d3538a6eda7fb5725fa9ea79b38c5c92c9ef  LICENSE
+8594afa0e811dbe4d1b653b7ea00c901cf74762869b5e0f8a88e4de1f48fb311  NOTICE

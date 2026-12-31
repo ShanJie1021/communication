@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅放行本机回环地址的明文 HTTP：
+  just_audio 的 StreamAudioSource 通过 http://127.0.0.1:<port> 提供内存音频字节，
+  Android 9+ 默认禁止明文流量，会拦截试听与时长探测。
+  其它域名维持系统默认（仅 HTTPS），远程 AI 接口不受影响。
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
